@@ -231,8 +231,9 @@ void Renderer::beginFrame(Vec3 eye, Vec3 target, Color sky) {
   glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 }
 
-void Renderer::box(Vec3 c, Vec3 h, Color col) {
-  const float cs[3] = {c.x, c.y, c.z};
+void Renderer::box(Vec3 c, Vec3 h, Color col) { obox(c, h, 0.0f, col); }
+
+void Renderer::obox(Vec3 c, Vec3 h, float pitch, Color col) {
   const float hs[3] = {h.x, h.y, h.z};
   // Her yüz için iki üçgen; arka yüz eleme kapalı olduğundan sarım önemli değil.
   const float corners[6][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, -1}, {1, 1}, {-1, 1}};
@@ -240,17 +241,24 @@ void Renderer::box(Vec3 c, Vec3 h, Color col) {
     const int a1 = (axis + 1) % 3;
     const int a2 = (axis + 2) % 3;
     for (int sgn = -1; sgn <= 1; sgn += 2) {
-      float n[3] = {0, 0, 0};
-      n[axis] = static_cast<float>(sgn);
+      float nl[3] = {0.0f, 0.0f, 0.0f};
+      nl[axis] = static_cast<float>(sgn);
+      const Vec3 wn = rotPitch(Vec3{nl[0], nl[1], nl[2]}, pitch);
       for (int k = 0; k < 6; ++k) {
         float p[3];
-        p[axis] = cs[axis] + static_cast<float>(sgn) * hs[axis];
-        p[a1] = cs[a1] + corners[k][0] * hs[a1];
-        p[a2] = cs[a2] + corners[k][1] * hs[a2];
-        verts_.push_back({p[0], p[1], p[2], n[0], n[1], n[2], col.r, col.g, col.b});
+        p[axis] = static_cast<float>(sgn) * hs[axis];
+        p[a1] = corners[k][0] * hs[a1];
+        p[a2] = corners[k][1] * hs[a2];
+        const Vec3 wp = c + rotPitch(Vec3{p[0], p[1], p[2]}, pitch);
+        verts_.push_back({wp.x, wp.y, wp.z, wn.x, wn.y, wn.z, col.r, col.g, col.b});
       }
     }
   }
+}
+
+void Renderer::tri(const Vec3 p[3], const Vec3 n[3], Color col) {
+  for (int k = 0; k < 3; ++k)
+    verts_.push_back({p[k].x, p[k].y, p[k].z, n[k].x, n[k].y, n[k].z, col.r, col.g, col.b});
 }
 
 void Renderer::endFrame() {

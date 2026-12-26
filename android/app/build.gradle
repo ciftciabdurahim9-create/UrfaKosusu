@@ -23,6 +23,16 @@ android {
         }
     }
 
+    // Oyun varlıkları kök assets/ klasöründen paketlenir (models/runner.glb).
+    sourceSets {
+        main {
+            assets.srcDirs = ['../../assets']
+        }
+    }
+    androidResources {
+        ignoreAssetsPattern '!README.md:!*.py'
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

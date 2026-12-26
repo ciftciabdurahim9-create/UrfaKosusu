@@ -1,58 +1,48 @@
 # URFA KOŞUSU
 
-3D dikey endless runner. Hedef platform: Android telefon (APK). Windows 11 bilgisayar yalnızca kodlama, derleme ve test içindir; PC sürümü oyun olarak üretilmez.
+3D dikey endless runner. Hedef: Android telefon (APK). Windows 11 yalnızca kodlama, derleme ve test içindir; PC sürümü oyun olarak üretilmez.
 
-Teknoloji: C++17, SDL3, OpenGL ES 3.0 (Android) / OpenGL 3.3 core (PC testi), CMake, Android NDK. Unity, Unreal ve Godot kullanılmaz.
+C++17, SDL3, OpenGL 3.3 core (PC) / OpenGL ES 3.0 (Android), CMake, Android NDK. Unity, Unreal ve Godot kullanılmaz.
 
-## Proje yapısı
+## Yapı
 
 ```
 urfa-kosusu/
-├── CMakeLists.txt            CMake yapılandırması (PC ve Android)
-├── README.md
-├── .gitignore
+├── CMakeLists.txt          PC ve Android hedefleri, testler
 ├── src/
-│   ├── main.cpp              SDL3 pencere, döngü, girdi
-│   ├── game/
-│   │   ├── GameLogic.h/.cpp  Şerit, zıplama, engel, altın, skor, kamera (SDL'siz)
-│   │   └── Math.h            Vec3, Mat4, lookAt, perspective
-│   └── render/
-│       ├── Renderer.h/.cpp   GL kutu çizici ve stilize aydınlatma/sis
-├── tests/
-│   └── logic_test.cpp        Oyun mantığı testleri (SDL/GL gerektirmez)
-└── android/                  Gradle projesi (APK)
-    ├── settings.gradle, build.gradle
-    └── app/
-        ├── build.gradle
-        └── src/main/AndroidManifest.xml
+│   ├── main.cpp            SDL3 döngüsü, girdi, yaşam döngüsü
+│   ├── game/               Oyun mantığı (SDL'siz): GameLogic, Character, Math, Materials
+│   ├── render/             Renderer (GL 3.3 / GLES 3.0), Palette
+│   ├── world/              UrfaWorld: Balıklıgöl esinli chunk'lar, LOD, balıklar
+│   ├── asset/              Json, Glb (GLB 2.0, skinning, animasyon)
+│   └── platform/           Assets: masaüstü dosya / Android AAssetManager
+├── assets/                 Oyun varlıkları (models/runner.glb yok, bkz. assets/README.md)
+├── tests/                  logic, character, world, glb testleri; fixtures/
+├── tools/make_fixture_glb.py
+├── android/                Gradle projesi (APK)
+└── third_party/SDL/        Git'te yok; SDL3 kaynağı buraya elle konur (Android)
 ```
 
-`third_party/SDL/` git'e dahil değildir; SDL3 kaynağı elle veya `git clone` ile eklenir.
-
-## Durum ve test sonuçları
+## Durum (dürüst özet)
 
 | Bölüm | Durum |
 |---|---|
-| `GameLogic` (mantık) | Test edildi: Linux g++ 13.3, `-Wall -Wextra -Werror`, `tests/logic_test.cpp` geçti |
-| `Math.h` | Mantık testleri üzerinden dolaylı olarak test edildi |
-| `Renderer.cpp` | **Test edilmedi.** SDL3/GL başlıkları olmadığı için derlenmedi |
-| `main.cpp` | **Test edilmedi.** SDL3 başlıkları olmadığı için derlenmedi |
-| `CMakeLists.txt` (PC) | **Test edilmedi.** CMake ve SDL3 bu ortamda yok |
-| `CMakeLists.txt` (Android) | **Test edilmedi.** NDK ve SDL3 kaynağı yok |
-| Android Gradle/Manifest | **Test edilmedi.** APK üretilmedi |
-| Oyun içi görünüm ve kontrol | **Test edilmedi.** Çalıştırılmadı |
+| Oyun mantığı, karakter pozları, dünya üretimi, GLB ayrıştırma, skinning | **Derlendi ve test edildi** (Linux g++ 13.3, `-Wall -Wextra -Werror`) |
+| `Assets.cpp` (masaüstü dalı) | Derlendi |
+| `Renderer.cpp`, `main.cpp` | **Derlenmedi.** SDL3 ve GL başlıkları bu ortamda yoktu |
+| `Assets.cpp` (Android JNI dalı) | **Derlenmedi, test edilmedi** |
+| CMakeLists.txt (Windows ve Android) | **Çalıştırılmadı.** cmake bu ortamda yok |
+| Android Gradle/APK | **Üretilmedi.** Gradle wrapper ve SDL Java kaynakları depoda yok |
+| Dokunma, dikey ekran, yaşam döngüsü, GL bağlam kaybı | **Test edilmedi** |
+| Gerçek karakter modeli (`runner.glb`) | **Yok** |
 
-Bu ortamda SDL3, OpenGL başlıkları, CMake ve Android SDK/NDK bulunmadığı için yukarıdaki işaretli bölümler yalnızca yazılmış, doğrulanmamıştır.
+Bu depo şu an yalnızca doğrulanmış kod tabanıdır; çalışan bir APK değildir.
 
-## Windows 11 — PC geliştirme derlemesi
+## Windows 11 — derleme (PC geliştirme)
 
-Gereksinimler:
-1. Visual Studio 2022 (İş yükü: "C++ ile masaüstü geliştirme")
-2. CMake 3.21 veya üzeri (Visual Studio ile gelen sürüm yeterli olabilir)
-3. Git
-4. SDL3 (kaynak veya geliştirici paketi)
+Gereksinimler: Visual Studio 2022 (C++ masaüstü), CMake 3.21+, Git. SDL3 için iki yol var:
 
-SDL3 kurulumu (PowerShell):
+**A. Kendi SDL3 kurulumu (önerilen)**
 ```powershell
 git clone --branch release-3.2.0 https://github.com/libsdl-org/SDL.git C:\sdk\SDL
 cmake -S C:\sdk\SDL -B C:\sdk\SDL\build -A x64 -DCMAKE_INSTALL_PREFIX=C:\sdk\SDL3
@@ -60,47 +50,57 @@ cmake --build C:\sdk\SDL\build --config Release
 cmake --install C:\sdk\SDL\build --config Release
 setx SDL3_DIR "C:\sdk\SDL3\lib\cmake\SDL3"
 ```
-Not: `release-3.2.0` etiketi örnektir; SDL3'ün kullandığınız sürümünü https://github.com/libsdl-org/SDL/releases üzerinden kontrol edin. `setx` sonrasında yeni bir terminal açın.
+(Etiket örnektir; https://github.com/libsdl-org/SDL/releases üzerinden sürümü doğrulayın. `setx` sonrası yeni terminal açın.)
 
-Proje derleme:
+**B. FetchContent (ağ gerekir, test edilmedi)**
+```powershell
+cmake -B build -G "Visual Studio 17 2022" -A x64 -DURFA_FETCH_SDL3=ON
+```
+
+Derleme ve test:
 ```powershell
 cd urfa-kosusu
 cmake -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release
 ctest --test-dir build -C Release
-.\build\Release\urfa_kosusu.exe
+cd build\Release
+.\urfa_kosusu.exe
 ```
-Doğrulama: `ctest` yalnızca mantık testini çalıştırır. `urfa_kosusu.exe` açılışı **test edilmemiştir**.
+- `SDL3.dll` ve `assets\` klasörü çıktı dizinine otomatik kopyalanır (POST_BUILD).
+- `ctest` yalnızca SDL'siz testleri çalıştırır. `urfa_kosusu.exe` açılışı **test edilmedi**.
 
-## Windows 11 — Android APK derleme
+Kontroller (PC): ok tuşları veya fare sürükleme; boşluk/yukarı zıplama; öldükten sonra R veya tıklama.
+
+## Android APK — derleme (Windows 11)
 
 Gereksinimler:
-1. Android Studio (güncel sürüm). SDK Manager'dan şunları kurun:
-   - Android SDK Platform 34
-   - Android SDK Build-Tools
-   - NDK (Side by side) 26.1.10909125
-   - CMake 3.22.1
-2. SDL3 kaynağı: `third_party\SDL` klasörü altına kopyalanır.
+1. Android Studio. SDK Manager: Platform 34, Build-Tools, **NDK 26.1.10909125**, **CMake 3.22.1**.
+2. SDL3 kaynağı: `third_party\SDL` içine (Git'te yok, bilerek):
    ```powershell
-   git clone --branch release-3.2.0 https://github.com/libsdl-org/SDL.git urfa-kosusu\third_party\SDL
+   git clone --branch release-3.2.0 https://github.com/libsdl-org/SDL.git third_party\SDL
    ```
-3. SDL3 Java kaynakları (SDLActivity): SDL3 deposundaki `android-project\app\src\main\java\org\libsdl\app` klasörünü `android\app\src\main\java\org\libsdl\app` altına kopyalayın. **Bu adım test edilmemiştir.** SDL'nin Android şablonundaki sürümle uyumlu olmalıdır.
-4. Gradle wrapper: Android Studio ile `android` klasörünü açın; Studio wrapper'ı kendisi oluşturur. Komut satırından kullanacaksanız önce Gradle'ı kurun ve `android` klasöründe `gradle wrapper --gradle-version 8.7` çalıştırın. **Wrapper dosyaları depoda yoktur.**
+3. SDL3 Java kaynakları (`org.libsdl.app.SDLActivity`): `third_party\SDL\android-project\app\src\main\java\org\libsdl\app` klasörünü `android\app\src\main\java\org\libsdl\app` altına kopyalayın. Sürüm, kullandığınız SDL ile aynı olmalı.
+4. Gradle wrapper: depoda yok. Android Studio'da `android` klasörünü açın (wrapper'ı otomatik oluşturur), ya da Gradle kuruluysa `cd android` ve `gradle wrapper --gradle-version 8.7`.
 5. Derleme:
    ```powershell
    cd urfa-kosusu\android
    .\gradlew.bat assembleDebug
    ```
-   APK çıktısı: `android\app\build\outputs\apk\debug\app-debug.apk`.
-6. Telefona aktarım: USB hata ayıklama açıkken `adb install -r app-debug.apk` veya dosyayı telefona kopyalayıp kurun.
+   Çıktı: `android\app\build\outputs\apk\debug\app-debug.apk`.
+6. Telefona kurulum: USB hata ayıklama açık, `adb install -r app-debug.apk`.
 
-**Bu adımların hiçbiri bu ortamda test edilmemiştir.** Olası sorunlar: SDL sürüm uyumsuzluğu, NDK sürüm farkı, Gradle/AGP sürüm eşleşmesi, `abiFilters` (yalnız arm64-v8a) ve SDL Java kaynaklarının eksikliği.
+Paketleme: `assets/` klasörü Gradle ile APK'ya eklenir (`assets/models/...`). `assets/README.md` paketlenmez. Okuma `AAssetManager` üzerinden yapılır (`src/platform/Assets.cpp`).
 
-## Kontroller
-- Telefon: yukarı kaydır = zıpla, sola/sağa kaydır = şerit değiştir.
-- PC (test): ok tuşları, boşluk/yukarı zıplama, fare sürükleme. Ölünce R veya tıklama ile yeniden başlat.
+**Bu adımların hiçbiri bu ortamda çalıştırılmadı.** Olası sorunlar: SDL sürüm uyumsuzluğu, SDL Java kaynaklarının eksik olması, NDK/AGP/Gradle sürüm eşleşmesi, `ignoreAssetsPattern` sözdiziminin AGP sürümünüzle uyumu, JNI `SDL_GetAndroidActivity` çağrılarının SDL sürümüyle eşleşmesi.
+
+## Yaşam döngüsü ve dokunma
+- Arka plana geçişte (`SDL_EVENT_WILL_ENTER_BACKGROUND`) oyun duraklar; ön plana dönüşte (`SDL_EVENT_DID_ENTER_FOREGROUND`) GL nesneleri yeniden kurulur. **Test edilmedi.**
+- Dokunma: parmak kaldırıldığında kaydırma yönüne göre hareket. Fare olayları, dokunmadan üretilenler hariç tutulur.
+- Dikey ekran: manifest'te `portrait`.
 
 ## Bilinen eksikler
-- Metin HUD'u yok; skor PC'de pencere başlığında, Android'de görünmüyor.
-- Ses yok. Kalıcı yüksek skor yok.
-- Karakter ve çevre basit kutulardan oluşur; özgün Urfa modelleri henüz yok.
+- Metin HUD'u yok (PC'de skor pencere başlığında, Android'de görünmüyor). Ses yok. Yüksek skor kaydı yok.
+- Doku, normal map, gerçekçi su ve gölge haritası yok.
+- Klip geçişi (blending) yok. Kayma hareketi oyun mantığına bağlı değil.
+- Gerçek karakter modeli yok; geometrik yedek kullanılıyor.
+- SDL3 kaynağı depoda değil; nedeni: üçüncü taraf kütüphane, kendi lisans ve sürüm geçmişi var, kopyası depoyu şişirir ve sürüm uyumsuzluğu yaratır. Belirli bir sürüm, yukarıdaki adımlarla ayrıca alınır.

@@ -24,6 +24,12 @@ struct Mat4 {
   float m[16] = {};
 };
 
+// X ekseni etrafında döndürme (uzuv konvansiyonu): (0,-1,0) -> (0,-cos a, sin a)
+inline Vec3 rotPitch(Vec3 v, float a) {
+  const float c = std::cos(a), s = std::sin(a);
+  return {v.x, v.y * c + v.z * s, -v.y * s + v.z * c};
+}
+
 inline Mat4 identity() {
   Mat4 r;
   r.m[0] = r.m[5] = r.m[10] = r.m[15] = 1.0f;

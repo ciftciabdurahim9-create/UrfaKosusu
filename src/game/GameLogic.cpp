@@ -22,6 +22,10 @@ constexpr float kCullBehind = 8.0f;
 constexpr float kFirstSpawnZ = 30.0f;
 constexpr float kSwipeMinPx = 40.0f;
 constexpr float kMaxDt = 0.05f;
+constexpr float kSlideTime = 0.6f;
+constexpr float kBoostTime = 5.0f;
+constexpr float kBoostMul = 1.45f;
+constexpr float kBoostChance = 0.12f;
 constexpr int kCoinPoints = 5;
 constexpr uint32_t kDefaultSeed = 12345u;
 }  // namespace
@@ -40,18 +44,35 @@ void GameLogic::reset() {
   speed_ = kSpeedStart;
   onGround_ = true;
   dead_ = false;
+  paused_ = false;
+  sliding_ = false;
+  slideTimer_ = 0.0f;
+  boostTimer_ = 0.0f;
   coinsCollected_ = 0;
+  boostsCollected_ = 0;
+  slidesDone_ = 0;
   nextSpawnZ_ = kFirstSpawnZ;
   obstacles_.clear();
   coins_.clear();
+  boosts_.clear();
 }
 
 void GameLogic::update(float dt) {
   dt = std::clamp(dt, 0.0f, kMaxDt);
-  if (dead_) return;
+  if (dead_ || paused_) return;
 
   speed_ = std::min(kSpeedMax, speed_ + kSpeedGainPerSec * dt);
-  z_ += speed_ * dt;
+  const float mul = boostTimer_ > 0.0f ? kBoostMul : 1.0f;
+  z_ += speed_ * mul * dt;
+  boostTimer_ = std::max(0.0f, boostTimer_ - dt);
+
+  if (sliding_) {
+    slideTimer_ -= dt;
+    if (slideTimer_ <= 0.0f) {
+      slideTimer_ = 0.0f;
+      sliding_ = false;
+    }
+  }
 
   const float step = kLaneSwitchSpeed * dt;
   x_ += std::clamp(laneX(lane_) - x_, -step, step);
@@ -75,6 +96,7 @@ void GameLogic::onSwipe(float dx, float dy) {
   if (std::fabs(dx) < kSwipeMinPx && std::fabs(dy) < kSwipeMinPx) return;
   if (std::fabs(dy) > std::fabs(dx)) {
     if (dy < 0.0f) onJump();
+    else onSlide();
   } else if (dx < 0.0f) {
     onMoveLeft();
   } else {
@@ -83,23 +105,37 @@ void GameLogic::onSwipe(float dx, float dy) {
 }
 
 void GameLogic::onMoveLeft() {
-  if (!dead_ && lane_ > 0) --lane_;
+  if (!dead_ && !paused_ && lane_ > 0) --lane_;
 }
 
 void GameLogic::onMoveRight() {
-  if (!dead_ && lane_ < kLanes - 1) ++lane_;
+  if (!dead_ && !paused_ && lane_ < kLanes - 1) ++lane_;
 }
 
 void GameLogic::onJump() {
-  if (!dead_ && onGround_) {
-    onGround_ = false;
-    vy_ = kJumpVelocity;
-  }
+  if (dead_ || paused_ || !onGround_) return;
+  onGround_ = false;
+  vy_ = kJumpVelocity;
+  sliding_ = false;  // zıplama kaymayı iptal eder
+  slideTimer_ = 0.0f;
+}
+
+void GameLogic::onSlide() {
+  if (dead_ || paused_ || !onGround_ || sliding_) return;
+  sliding_ = true;
+  slideTimer_ = kSlideTime;
+  ++slidesDone_;
+}
+
+void GameLogic::togglePause() {
+  if (!dead_) paused_ = !paused_;
 }
 
 void GameLogic::addObstacle(int lane, float z, ObstacleKind kind) {
   obstacles_.push_back({lane, z, kind});
 }
+
+void GameLogic::addBoost(int lane, float z) { boosts_.push_back({lane, z, false}); }
 
 int GameLogic::score() const {
   return static_cast<int>(z_) + coinsCollected_ * kCoinPoints;
@@ -144,9 +180,14 @@ void GameLogic::spawnPattern(float z) {
     addObstacle(a, z, ObstacleKind::Block);
     addObstacle(b, z, ObstacleKind::Block);
     addCoinRow(c, z + 4.0f);
+  } else if (r < 0.93f) {
+    addObstacle(a, z, ObstacleKind::Overhead);
+    addCoinRow(randInt(2) == 0 ? b : c, z + 4.0f);
   } else {
     addCoinRow(a, z);
   }
+  if (randRange(0.0f, 1.0f) < kBoostChance)
+    boosts_.push_back({randInt(kLanes), z + 9.0f, false});
 }
 
 void GameLogic::addCoinRow(int lane, float z) {
@@ -161,10 +202,23 @@ void GameLogic::collide() {
       ++coinsCollected_;
     }
   }
+  for (auto& b : boosts_) {
+    if (b.taken) continue;
+    if (std::fabs(b.z - z_) < kHitZ && std::fabs(x_ - laneX(b.lane)) < kHitX) {
+      b.taken = true;
+      ++boostsCollected_;
+      boostTimer_ = kBoostTime;
+    }
+  }
   for (const auto& o : obstacles_) {
     if (std::fabs(o.z - z_) >= kHitZ) continue;
     if (std::fabs(x_ - laneX(o.lane)) >= kHitX) continue;
-    const bool hit = (o.kind == ObstacleKind::Block) || (y_ < kHurdleHeight);
+    bool hit = false;
+    switch (o.kind) {
+      case ObstacleKind::Block: hit = true; break;
+      case ObstacleKind::Hurdle: hit = y_ < kHurdleHeight; break;
+      case ObstacleKind::Overhead: hit = !sliding_; break;
+    }
     if (hit) {
       dead_ = true;
       return;
@@ -180,6 +234,9 @@ void GameLogic::cull() {
   coins_.erase(std::remove_if(coins_.begin(), coins_.end(),
                               [limit](const Coin& c) { return c.taken || c.z < limit; }),
                coins_.end());
+  boosts_.erase(std::remove_if(boosts_.begin(), boosts_.end(),
+                               [limit](const Boost& b) { return b.taken || b.z < limit; }),
+                boosts_.end());
 }
 
 }  // namespace urfa

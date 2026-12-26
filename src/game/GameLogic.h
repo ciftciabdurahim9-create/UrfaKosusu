@@ -6,8 +6,9 @@
 namespace urfa {
 
 enum class ObstacleKind : unsigned char {
-  Block,   // Tam boy engel: şerit değiştirmek gerekir
-  Hurdle,  // Alçak engel: zıplamak gerekir
+  Block,     // tam boy: şerit değiştirilir
+  Hurdle,    // alçak: zıplanır
+  Overhead,  // üst engel: altından kayılır
 };
 
 struct Obstacle {
@@ -17,6 +18,13 @@ struct Obstacle {
 };
 
 struct Coin {
+  int lane;
+  float z;
+  bool taken;
+};
+
+// Çiğ köfte: toplandığında geçici hızlanma.
+struct Boost {
   int lane;
   float z;
   bool taken;
@@ -34,23 +42,32 @@ public:
   void reset();
   void update(float dt);
 
-  // Piksel cinsinden kaydırma. Yukarı: zıplama, sol/sağ: şerit değiştirme.
+  // Piksel cinsinden kaydırma: yukarı zıplama, aşağı kayma, yatay şerit.
   void onSwipe(float dx, float dy);
   void onMoveLeft();
   void onMoveRight();
   void onJump();
+  void onSlide();
+  void togglePause();
 
   void addObstacle(int lane, float z, ObstacleKind kind);
+  void addBoost(int lane, float z);
 
   bool isDead() const { return dead_; }
+  bool isPaused() const { return paused_; }
+  bool isSliding() const { return sliding_; }
+  bool boostActive() const { return boostTimer_ > 0.0f; }
   float runnerX() const { return x_; }
   float runnerY() const { return y_; }
   float runnerZ() const { return z_; }
   float speed() const { return speed_; }
   int coinsCollected() const { return coinsCollected_; }
+  int boostsCollected() const { return boostsCollected_; }
+  int slidesDone() const { return slidesDone_; }
   int score() const;
   const std::vector<Obstacle>& obstacles() const { return obstacles_; }
   const std::vector<Coin>& coins() const { return coins_; }
+  const std::vector<Boost>& boosts() const { return boosts_; }
 
   Vec3 cameraEye() const;
   Vec3 cameraTarget() const;
@@ -70,10 +87,12 @@ private:
   int lane_ = 1;
   float x_ = 0.0f, y_ = 0.0f, vy_ = 0.0f, z_ = 0.0f;
   float speed_ = 0.0f, nextSpawnZ_ = 0.0f;
-  bool onGround_ = true, dead_ = false;
-  int coinsCollected_ = 0;
+  float slideTimer_ = 0.0f, boostTimer_ = 0.0f;
+  bool onGround_ = true, dead_ = false, paused_ = false, sliding_ = false;
+  int coinsCollected_ = 0, boostsCollected_ = 0, slidesDone_ = 0;
   std::vector<Obstacle> obstacles_;
   std::vector<Coin> coins_;
+  std::vector<Boost> boosts_;
 };
 
 }  // namespace urfa
