@@ -1,0 +1,60 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.urfakosusu.game'
+    compileSdk 34
+    ndkVersion '26.1.10909125'
+
+    defaultConfig {
+        applicationId 'com.urfakosusu.game'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '0.1.0'
+        ndk { abiFilters 'arm64-v8a' }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path '../../CMakeLists.txt'
+            version '3.22.1'
+        }
+    }
+
+    // Oyun varlıkları kök assets/ klasöründen paketlenir (models/runner.glb).
+    // SDL3 Java kaynakları (org.libsdl.app.SDLActivity) third_party/SDL'den okunur.
+    sourceSets {
+        main {
+            assets.srcDirs = ['../../assets']
+            java.srcDirs += ['../../third_party/SDL/android-project/app/src/main/java']
+        }
+    }
+    androidResources {
+        ignoreAssetsPattern '!README.md:!*.py'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    buildTypes {
+        release { minifyEnabled false }
+    }
+}
+
+// SDL kaynağı yoksa derlemeyi açık mesajla durdur.
+afterEvaluate {
+    tasks.register('checkSdlSources') {
+        doLast {
+            def sdlActivity = file('../../third_party/SDL/android-project/app/src/main/java/org/libsdl/app/SDLActivity.java')
+            if (!sdlActivity.exists()) {
+                throw new GradleException(
+                    'SDL3 Java kaynağı bulunamadı: third_party/SDL/android-project/app/src/main/java/org/libsdl/app/SDLActivity.java. ' +
+                    'README: Android bölümü, adım 1 ve 2.')
+            }
+        }
+    }
+    tasks.named('preBuild').configure { dependsOn 'checkSdlSources' }
+}

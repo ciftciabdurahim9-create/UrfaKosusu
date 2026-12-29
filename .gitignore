@@ -1,0 +1,39 @@
+# Derleme çıktıları
+build/
+out/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+*.exe
+*.obj
+*.pdb
+*.ilk
+*.log
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+
+# Android / Gradle
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/*.iml
+android/app/*.iml
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# IDE ve işletim sistemi
+.idea/
+.vscode/
+Thumbs.db
+.DS_Store
+
+# Harici bağımlılık (SDL3 ayrı klonlanır)
+__pycache__/
