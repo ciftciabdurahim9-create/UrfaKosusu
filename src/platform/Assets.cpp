@@ -50,9 +50,15 @@ bool readAssetFile(const std::string& path, std::vector<uint8_t>& out) {
 
 #else
 
+#include <SDL3/SDL.h>
+
 namespace urfa {
+// Masaüstü: önce çalıştırılabilir dosyanın yanındaki assets/, sonra çalışma dizinindeki assets/.
+// Android'de yol APK içindeki assets/ kökünden verilir (aynı göreli yol).
 bool readAssetFile(const std::string& path, std::vector<uint8_t>& out) {
-  return readFile(path, out);
+  const char* base = SDL_GetBasePath();  // SDL3: sahipliği SDL'dedir, serbest bırakılmaz
+  if (base && readFile(std::string(base) + "assets/" + path, out)) return true;
+  return readFile("assets/" + path, out);
 }
 }  // namespace urfa
 

@@ -10,3 +10,15 @@
 
 ## Test fikstürleri
 - `tests/fixtures/rig_bend.glb`: `tools/make_fixture_glb.py` ile üretilir (iki kemik, bir klip).
+
+## Çevre (ortam) modelleri
+- Dosyalar: `assets/models/env/palm.glb` (palmiye), `cart.glb` (el arabası), `jar.glb` (kil testi). glTF 2.0 Binary.
+- Kod: `src/world/EnvProps.*`. Modeller `envPropPath()` ile tanımlıdır; dosya yoksa o model yerleştirilmez ve oyun çalışmaya devam eder.
+- Yerleşim deterministiktir (chunk indeksinden türetilir). Balıklıgöl ve landmark chunk'larında yerleşim yoktur. Modeller yalnızca sokak dışındaki açık alana (x ±10.5..12) konur ve zemine (y = -0.5) basar.
+- Mevcut dosyalar `tools/make_env_glb.py` ile üretilmiş **prosedürel yer tutuculardır** (düşük poligon, düz renk). Blender'da hazırlanan gerçek bir modeli aynı dosya adıyla bu klasöre koymak yeterlidir; kod değişmez.
+- Gerekli biçim: TRIANGLES, yalnızca TRS düğüm dönüşümleri, materyal `baseColorFactor` / `metallicFactor` / `roughnessFactor` (doku yok). Model taban noktası y = 0 olmalıdır.
+- Modeller ekran kalitesine bağlıdır: Low'da kapalı, Medium ve High'da açık (`QualityPreset::envProps`).
+
+## Yol
+- Yol, çizilen chunk penceresini kaplayan bir zemin kutusudur; pencere kameranın önünde ve arkasında her zaman dolu olduğu için uç görünmez.
+- Her chunk iki şerit sınırında kesikli boya (Material::Trim) çizer.

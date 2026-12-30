@@ -98,11 +98,11 @@ bool claimMission(SaveData& s, const std::string& id) {
 
 QualityPreset presetFor(Quality q) {
   switch (q) {
-    case Quality::Low: return {3, 1, false};
-    case Quality::Medium: return {4, 2, true};
-    case Quality::High: return {5, 3, true};
+    case Quality::Low: return {3, 1, false, false, false, false};
+    case Quality::Medium: return {4, 2, true, true, true, true};
+    case Quality::High: return {5, 3, true, true, true, true};
   }
-  return {4, 2, true};
+  return {4, 2, true, true, true, true};
 }
 
 }  // namespace urfa

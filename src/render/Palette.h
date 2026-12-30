@@ -27,6 +27,12 @@ inline Color colorOf(Material m) {
     case Material::Ground:    return {0.86f, 0.72f, 0.52f};
     case Material::Fish:      return {0.90f, 0.42f, 0.14f};
     case Material::Kofte:     return {0.55f, 0.18f, 0.10f};
+    case Material::Trim:      return {0.88f, 0.68f, 0.28f};
+    case Material::Adobe:     return {0.82f, 0.66f, 0.44f};
+    case Material::Basalt:    return {0.30f, 0.30f, 0.32f};
+    case Material::Brick:     return {0.62f, 0.28f, 0.20f};
+    case Material::Cloth:     return {0.78f, 0.20f, 0.25f};
+    case Material::Copper:    return {0.72f, 0.42f, 0.22f};
   }
   return {1.0f, 0.0f, 1.0f};
 }

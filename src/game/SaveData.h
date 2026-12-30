@@ -37,6 +37,9 @@ struct QualityPreset {
   int chunksAhead;  // ileri görünen parça sayısı
   int lodFrom;      // bu uzaklıktan sonra düşük detay
   bool fish;        // havuz balıkları
+  bool waves;       // animasyonlu su yüzeyi
+  bool pbrDetail;   // ortam kapanması ve su yansıması
+  bool envProps;    // GLB çevre modelleri (palmiye, araba, testi)
 };
 
 SaveData defaultSave();

@@ -1,5 +1,6 @@
 #include <cmath>
 #include <cstdio>
+#include <string>
 #include <vector>
 #include "../src/world/UrfaWorld.h"
 
@@ -87,6 +88,124 @@ int main() {
     std::vector<Prim> none;
     buildPoolFish(2, t, none);
     CHECK(none.empty());
+  }
+
+  // Bölge seçimi: 6 chunk'lık dilimler, 9 bölge sırayla, negatifler Balıklıgöl
+  CHECK(regionOf(-3) == Region::Balikligol);
+  CHECK(regionOf(0) == Region::Balikligol && regionOf(5) == Region::Balikligol);
+  CHECK(regionOf(6) == Region::Carsi && regionOf(11) == Region::Carsi);
+  CHECK(regionOf(12) == Region::Kale);
+  CHECK(regionOf(48) == Region::Kizilkoyun && regionOf(53) == Region::Kizilkoyun);
+  CHECK(regionOf(54) == Region::Balikligol);  // tur tamamlanır
+  for (int r = 0; r < kRegionCount; ++r)
+    CHECK(std::string(regionName(static_cast<Region>(r))).size() > 0);
+
+  // Her bölge: sayı bütçesi, sınırlar, deterministik çıktı
+  for (int i = 0; i <= 60; ++i) {
+    std::vector<Prim> a, b;
+    buildChunk(i, a, 0);
+    buildChunk(i, b, 0);
+    CHECK(a.size() >= 20 && a.size() <= 120);
+    CHECK(a.size() == b.size());
+    const float z0 = static_cast<float>(i) * kChunkLen;
+    for (size_t k = 0; k < a.size() && k < b.size(); ++k) {
+      CHECK(a[k].center.z == b[k].center.z && a[k].mat == b[k].mat);
+      CHECK(std::fabs(a[k].center.x) <= 13.0f);
+      CHECK(a[k].center.z >= z0 - 0.5f && a[k].center.z <= z0 + kChunkLen + 0.5f);
+    }
+  }
+
+  // Bölgelere özgü malzemeler
+  auto hasMat = [](const std::vector<Prim>& v, Material m) {
+    for (const auto& p : v) if (p.mat == m) return true;
+    return false;
+  };
+  {
+    std::vector<Prim> c, k, g, h, hf, bk, kz;
+    buildChunk(6, c);    // Çarşı
+    buildChunk(13, k);   // Kale
+    buildChunk(18, g);   // Göbeklitepe (14..17 değil; 18 = 3. bölge başı)
+    buildChunk(24, h);   // Harran
+    buildChunk(30, hf);  // Halfeti
+    buildChunk(42, bk);  // Bakırcılar
+    buildChunk(48, kz);  // Kızılkoyun
+    CHECK(hasMat(c, Material::Cloth));
+    CHECK(hasMat(k, Material::Basalt));
+    CHECK(!hasMat(g, Material::Water));
+    CHECK(hasMat(h, Material::Adobe));
+    CHECK(hasMat(hf, Material::Water));
+    CHECK(hasMat(bk, Material::Copper));
+    CHECK(hasMat(kz, Material::StoneDark));
+  }
+
+  // Bina çeşitliliği: aynı bölgede farklı ev yükseklikleri
+  {
+    std::vector<Prim> c;
+    buildChunk(7, c);
+    std::vector<float> tops;
+    for (const auto& p : c)
+      if (p.mat == Material::Stone && p.half.y > 1.0f) tops.push_back(p.half.y);
+    bool varied = false;
+    for (size_t a = 1; a < tops.size(); ++a)
+      if (std::fabs(tops[a] - tops[0]) > 0.05f) varied = true;
+    CHECK(varied);
+  }
+
+  // Balıklıgöl dışında havuz balığı yok
+  {
+    std::vector<Prim> f;
+    buildPoolFish(7, 1.0f, f);
+    CHECK(f.empty());
+  }
+
+  // Su dalgası: sınırlı genlik, zamanla değişir, yalnız Balıklıgöl havuz parçalarında
+  for (float t = 0.0f; t < 10.0f; t += 0.37f)
+    for (float x = -12.0f; x <= -7.0f; x += 0.9f)
+      for (float z = 24.0f; z <= 48.0f; z += 1.7f)
+        CHECK(std::fabs(poolWaveHeight(x, z, t)) <= 0.04f);
+  {
+    std::vector<Prim> w0, w1, none;
+    buildPoolWaves(1, 0.0f, w0);
+    buildPoolWaves(1, 1.3f, w1);
+    buildPoolWaves(2, 0.0f, none);
+    CHECK(w0.size() == 24 && w1.size() == 24);
+    CHECK(none.empty());
+    bool moved = false;
+    for (size_t k = 0; k < w0.size(); ++k)
+      if (std::fabs(w0[k].center.y - w1[k].center.y) > 1e-4f) moved = true;
+    CHECK(moved);
+    for (const auto& p : w0) CHECK(p.mat == Material::Water);
+  }
+  // Balık kuyrukları: üç parça, havuz içinde
+  {
+    std::vector<Prim> tails;
+    buildPoolFishTails(1, 2.0f, tails);
+    CHECK(tails.size() == 3);
+    std::vector<Prim> none;
+    buildPoolFishTails(0, 2.0f, none);
+    CHECK(none.empty());
+  }
+  // Çatı: boşluklar çatı kümelerinde ve çatı geçidinde tutarlı (boşlukta kaplama yok)
+  {
+    CHECK(isRoofChunk(6) && !isRoofChunk(1) && !isRoofChunk(7) && !isRoofChunk(0));
+    const auto gaps = roofGapsOf(6);
+    CHECK(gaps.size() == 2);
+    std::vector<Prim> c;
+    buildChunk(6, c);
+    for (const auto& g : gaps) {
+      const float mid = 0.5f * (g.z0 + g.z1);
+      bool slabOver = false;
+      for (const auto& p : c)
+        if (p.half.x > 3.0f && p.half.y < 0.2f && std::fabs(p.center.y - (kRoofTop - 0.15f)) < 1e-4f &&
+            mid >= p.center.z - p.half.z && mid <= p.center.z + p.half.z)
+          slabOver = true;
+      CHECK(!slabOver);
+    }
+    // Çatı geçidi yüzeyi yüksekliği doğru: en az bir yüzey kutusu üst kotu 4.5
+    bool deckTop = false;
+    for (const auto& p : c)
+      if (std::fabs(p.center.y + p.half.y - kRoofTop) < 1e-3f) deckTop = true;
+    CHECK(deckTop);
   }
 
   if (failures == 0) std::printf("OK: dunya testleri gecti (en fazla %zu kutu/parca)\n", maxCount);

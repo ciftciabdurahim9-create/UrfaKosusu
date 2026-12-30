@@ -24,9 +24,11 @@ android {
     }
 
     // Oyun varlıkları kök assets/ klasöründen paketlenir (models/runner.glb).
+    // SDL3 Java kaynakları (org.libsdl.app.SDLActivity) third_party/SDL'den okunur.
     sourceSets {
         main {
             assets.srcDirs = ['../../assets']
+            java.srcDirs += ['../../third_party/SDL/android-project/app/src/main/java']
         }
     }
     androidResources {
@@ -40,4 +42,19 @@ android {
     buildTypes {
         release { minifyEnabled false }
     }
+}
+
+// SDL kaynağı yoksa derlemeyi açık mesajla durdur.
+afterEvaluate {
+    tasks.register('checkSdlSources') {
+        doLast {
+            def sdlActivity = file('../../third_party/SDL/android-project/app/src/main/java/org/libsdl/app/SDLActivity.java')
+            if (!sdlActivity.exists()) {
+                throw new GradleException(
+                    'SDL3 Java kaynağı bulunamadı: third_party/SDL/android-project/app/src/main/java/org/libsdl/app/SDLActivity.java. ' +
+                    'README: Android bölümü, adım 1 ve 2.')
+            }
+        }
+    }
+    tasks.named('preBuild').configure { dependsOn 'checkSdlSources' }
 }

@@ -3,6 +3,11 @@
 
 namespace urfa {
 
+// Doğrusal RGB renk (0..1). Renderer ve PBR ortak kullanır.
+struct Color {
+  float r, g, b;
+};
+
 struct Vec3 {
   float x = 0, y = 0, z = 0;
 };
@@ -56,6 +61,17 @@ inline Mat4 perspective(float fovyRad, float aspect, float zn, float zf) {
   r.m[11] = -1.0f;
   r.m[14] = (2.0f * zf * zn) / (zn - zf);
   return r;
+}
+
+inline Mat4 orthographic(float l, float r, float b, float t, float n, float f) {
+  Mat4 M = identity();
+  M.m[0] = 2.0f / (r - l);
+  M.m[5] = 2.0f / (t - b);
+  M.m[10] = -2.0f / (f - n);
+  M.m[12] = -(r + l) / (r - l);
+  M.m[13] = -(t + b) / (t - b);
+  M.m[14] = -(f + n) / (f - n);
+  return M;
 }
 
 inline Mat4 lookAt(Vec3 eye, Vec3 center, Vec3 up) {

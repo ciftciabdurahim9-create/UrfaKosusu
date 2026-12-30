@@ -21,10 +21,17 @@ set(GAME_SOURCES
     src/game/Character.cpp
     src/asset/Json.cpp
     src/asset/Glb.cpp
+    src/asset/Png.cpp
     src/platform/Assets.cpp
     src/platform/Storage.cpp
     src/game/SaveData.cpp
+    src/game/Camera.cpp
+    src/game/Hud.cpp
+    src/ui/Font.cpp
+    src/ui/Menu.cpp
     src/world/UrfaWorld.cpp
+    src/world/EnvProps.cpp
+    src/render/Pbr.cpp
     src/render/Renderer.cpp)
 
 # ---- SDL3 ----------------------------------------------------------------
@@ -46,7 +53,14 @@ elseif(URFA_FETCH_SDL3)
   set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
   FetchContent_MakeAvailable(SDL3)
 else()
-  find_package(SDL3 CONFIG REQUIRED)  # SDL3_DIR -> lib/cmake/SDL3
+  find_package(SDL3 CONFIG QUIET)  # SDL3_DIR -> lib/cmake/SDL3
+  if(NOT TARGET SDL3::SDL3 AND NOT TARGET SDL3-shared)
+    message(FATAL_ERROR
+      "SDL3 bulunamadı.\n"
+      "  (1) SDL3'ü kurup SDL3_DIR ortam değişkenini ...\\SDL3\\lib\\cmake\\SDL3 yoluna ayarlayın "
+      "(README: Windows bölümü), ya da\n"
+      "  (2) cmake -B build -DURFA_FETCH_SDL3=ON ile ağdan indirin (internet gerekir).")
+  endif()
 endif()
 
 # Hedef adı sürüme/kurulum yoluna göre değişebilir.
@@ -78,12 +92,24 @@ else()
   endif()
 
   # ---- Testler (SDL/GL gerektirmez) ----
-  add_executable(urfa_logic_test tests/logic_test.cpp src/game/GameLogic.cpp)
+  add_executable(urfa_logic_test tests/logic_test.cpp src/game/GameLogic.cpp src/world/UrfaWorld.cpp)
   add_executable(urfa_character_test tests/character_test.cpp src/game/Character.cpp)
   add_executable(urfa_world_test tests/world_test.cpp src/world/UrfaWorld.cpp)
   add_executable(urfa_glb_test tests/glb_test.cpp src/asset/Glb.cpp src/asset/Json.cpp)
-  add_executable(urfa_gameplay_test tests/gameplay_test.cpp src/game/GameLogic.cpp)
+  add_executable(urfa_png_test tests/png_test.cpp src/asset/Png.cpp src/asset/Glb.cpp src/asset/Json.cpp)
+  target_compile_definitions(urfa_png_test PRIVATE
+      URFA_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
+  add_executable(urfa_glb_ext_test tests/glb_ext_test.cpp src/asset/Glb.cpp src/asset/Json.cpp)
+  add_executable(urfa_gameplay_test tests/gameplay_test.cpp src/game/GameLogic.cpp src/world/UrfaWorld.cpp)
+  add_executable(urfa_mechanics_test tests/mechanics_test.cpp src/game/GameLogic.cpp src/game/Character.cpp src/world/UrfaWorld.cpp)
+  add_executable(urfa_presentation_test tests/presentation_test.cpp src/game/Camera.cpp src/game/Hud.cpp src/ui/Font.cpp)
+  add_executable(urfa_pbr_test tests/pbr_test.cpp src/render/Pbr.cpp)
+  add_executable(urfa_shapes_test tests/shapes_test.cpp src/world/UrfaWorld.cpp)
+  add_executable(urfa_ui_test tests/ui_test.cpp src/game/Hud.cpp src/ui/Font.cpp src/ui/Menu.cpp src/game/SaveData.cpp src/platform/Storage.cpp)
   add_executable(urfa_save_test tests/save_test.cpp src/game/SaveData.cpp src/platform/Storage.cpp)
+  add_executable(urfa_env_test tests/env_test.cpp src/world/EnvProps.cpp src/world/UrfaWorld.cpp src/asset/Glb.cpp src/asset/Json.cpp)
+  target_compile_definitions(urfa_env_test PRIVATE
+      URFA_ASSET_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/assets\")
   target_compile_definitions(urfa_glb_test PRIVATE
       URFA_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
   enable_testing()
@@ -91,6 +117,14 @@ else()
   add_test(NAME character COMMAND urfa_character_test)
   add_test(NAME world COMMAND urfa_world_test)
   add_test(NAME glb COMMAND urfa_glb_test)
+  add_test(NAME glb_ext COMMAND urfa_glb_ext_test)
+  add_test(NAME png COMMAND urfa_png_test)
   add_test(NAME gameplay COMMAND urfa_gameplay_test)
+  add_test(NAME mechanics COMMAND urfa_mechanics_test)
+  add_test(NAME presentation COMMAND urfa_presentation_test)
+  add_test(NAME ui COMMAND urfa_ui_test)
+  add_test(NAME pbr COMMAND urfa_pbr_test)
+  add_test(NAME shapes COMMAND urfa_shapes_test)
   add_test(NAME save COMMAND urfa_save_test)
+  add_test(NAME env COMMAND urfa_env_test)
 endif()
