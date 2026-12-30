@@ -341,7 +341,7 @@ void Renderer::flush() {
   glUniform3f(uFogColor_, fog_.r, fog_.g, fog_.b);
   // HUD'da sis kapalı: çok uzak eşikler
   glUniform1f(uFogNear_, overlay_ ? 1.0e6f : 35.0f);
-  glUniform1f(uFogFar_, overlay_ ? 1.0e6f + 1.0f : 120.0f);
+  glUniform1f(uFogFar_, overlay_ ? 1.0e6f + 1.0f : 150.0f);
   glBindVertexArray(vao_);
   glBindBuffer(GL_ARRAY_BUFFER, vbo_);
   glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(verts_.size() * sizeof(Vertex)),

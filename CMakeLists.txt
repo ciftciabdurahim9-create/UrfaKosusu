@@ -24,6 +24,8 @@ set(GAME_SOURCES
     src/asset/Png.cpp
     src/platform/Assets.cpp
     src/platform/Storage.cpp
+    src/platform/Audio.cpp
+    src/audio/Synth.cpp
     src/game/SaveData.cpp
     src/game/Camera.cpp
     src/game/Hud.cpp
@@ -107,6 +109,8 @@ else()
   add_executable(urfa_shapes_test tests/shapes_test.cpp src/world/UrfaWorld.cpp)
   add_executable(urfa_ui_test tests/ui_test.cpp src/game/Hud.cpp src/ui/Font.cpp src/ui/Menu.cpp src/game/SaveData.cpp src/platform/Storage.cpp)
   add_executable(urfa_save_test tests/save_test.cpp src/game/SaveData.cpp src/platform/Storage.cpp)
+  add_executable(urfa_audio_test tests/audio_test.cpp src/audio/Synth.cpp)
+  target_include_directories(urfa_audio_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
   add_executable(urfa_env_test tests/env_test.cpp src/world/EnvProps.cpp src/world/UrfaWorld.cpp src/asset/Glb.cpp src/asset/Json.cpp)
   target_compile_definitions(urfa_env_test PRIVATE
       URFA_ASSET_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/assets\")
@@ -127,4 +131,5 @@ else()
   add_test(NAME shapes COMMAND urfa_shapes_test)
   add_test(NAME save COMMAND urfa_save_test)
   add_test(NAME env COMMAND urfa_env_test)
+  add_test(NAME audio COMMAND urfa_audio_test)
 endif()

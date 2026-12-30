@@ -16,6 +16,7 @@
 #include "game/GameLogic.h"
 #include "game/SaveData.h"
 #include "platform/Assets.h"
+#include "platform/Audio.h"
 #include "platform/Storage.h"
 #include "render/Palette.h"
 #include "render/Renderer.h"
@@ -95,7 +96,12 @@ void drawWorld(Renderer& r, float z, float t, std::vector<Prim>& scratch, const 
     if (p.center.z + p.half.z < z - 10.0f) continue;  // kameranın arkası
     r.setSurface(pbrOf(p.mat));
     if (p.shape == Shape::Box) {
-      r.box(p.center, p.half, colorOf(p.mat));
+      Color c = colorOf(p.mat);
+      if (p.mat == Material::Water) {  // hafif parıltı: her karo farklı fazda, ucuz (CPU'da renk çarpanı)
+        const float sh = 1.0f + 0.07f * std::sin(t * 2.3f + p.center.x * 2.7f + p.center.z * 1.9f);
+        c = Color{std::min(1.0f, c.r * sh), std::min(1.0f, c.g * sh), std::min(1.0f, c.b * sh + 0.02f)};
+      }
+      r.box(p.center, p.half, c);
     } else {
       const Color base = colorOf(p.mat);
       const bool yakin = p.center.z - z < 40.0f;  // uzakta daha az dilim
@@ -337,8 +343,12 @@ void drawScene(Renderer& r, const GameLogic& g, float t, std::vector<Prim>& scra
   for (const auto& c : g.coins()) {
     if (c.taken || c.z < z - 10.0f || c.z > z + 130.0f) continue;
     const float bob = 1.0f + 0.15f * std::sin(t * 3.0f + c.z);
+    // Kendi ekseninde dönen altın para: dönüşte genişlik kosinüse göre daralır
+    const float spin = t * 2.6f + c.z * 0.5f;
+    const float cs = std::fabs(std::cos(spin)), sn = std::fabs(std::sin(spin));
+    const Vec3 half{0.30f * cs + 0.10f * sn, 0.30f, 0.10f * cs + 0.30f * sn};
     r.setSurface(pbrOf(Material::Gold));
-    r.box({GameLogic::laneX(c.lane), bob, c.z}, {0.3f, 0.3f, 0.1f}, colorOf(Material::Gold));
+    r.box({GameLogic::laneX(c.lane), bob, c.z}, half, colorOf(Material::Gold));
   }
   drawPlayer(r, g, t, runner, skin, anim, dt);
 }
@@ -374,7 +384,20 @@ void drawRect(Renderer& r, float x, float y, float w, float h, Color c) {
 
 const Color kCream{0.98f, 0.93f, 0.82f};
 const Color kGold{1.00f, 0.80f, 0.20f};
+// Gündüz gökyüzü: açık mavi; gökyüzü, sis ve temizleme rengi aynıdır (uzak nesneler gökyüzüne karışır).
+const Color kSkyDay{0.56f, 0.76f, 0.93f};
 const Color kPanel{0.12f, 0.09f, 0.07f};
+const Color kShadow{0.10f, 0.06f, 0.03f};
+// Ana menü arka planı: gündüz gökyüzü (üstte mavi) ile sıcak taş/toprak tonu (altta) bantları
+void drawMenuBackdrop(Renderer& r, float W, float H) {
+  const int bands = 12;
+  for (int i = 0; i < bands; ++i) {
+    const float k = static_cast<float>(i) / static_cast<float>(bands - 1);
+    const Color top{0.42f, 0.66f, 0.90f}, low{0.92f, 0.82f, 0.64f};
+    const Color c{top.r + (low.r - top.r) * k, top.g + (low.g - top.g) * k, top.b + (low.b - top.b) * k};
+    drawRect(r, 0, H * static_cast<float>(i) / bands, W, H / bands + 1.0f, c);
+  }
+}
 const Color kAccent{0.66f, 0.18f, 0.12f};
 const Color kDisabled{0.30f, 0.28f, 0.26f};
 
@@ -457,6 +480,13 @@ int main(int, char**) {
   std::vector<Prim> scratch;
   scratch.reserve(512);
   std::vector<SkinnedTri> skinScratch;
+
+  // Ses: cihaz açılamazsa sessiz devam edilir. Kenar takibi: yalnızca yeni olaylarda çalar.
+  AudioOut audio;
+  const bool audioOk = audio.open();
+  if (!audioOk) std::fprintf(stderr, "Ses cihazı açılamadı; oyun sessiz çalışacak.\n");
+  int sfxCoins = 0;
+  bool sfxAir = false, sfxSlide = false, sfxDead = false;
 
   bool running = true;
   bool appPaused = false;  // uygulama arka planda
@@ -630,6 +660,8 @@ int main(int, char**) {
     elapsed += dt;
     banner.update(dt);
 
+    audio.pump();  // ses kuyruğunu doldur (sessizlikte de çağrılır)
+
     // Ekran mantığı
     const Screen cur = flow.current();
     if (cur == Screen::Splash) {
@@ -638,6 +670,16 @@ int main(int, char**) {
     }
     if (cur == Screen::Playing) {
       game.update(dt);
+      // Ses olayları (kenar tetiklemeli)
+      const int coins = game.coinsCollected();
+      if (coins < sfxCoins) sfxCoins = coins;  // yeni koşu: sayaç sıfırlandı
+      else if (coins > sfxCoins) { audio.play(Sfx::Coin); sfxCoins = coins; }
+      if (game.airborne() && !sfxAir) audio.play(Sfx::Jump);
+      if (game.isSliding() && !sfxSlide) audio.play(Sfx::Slide);
+      sfxAir = game.airborne();
+      sfxSlide = game.isSliding();
+      if (game.isDead() && !sfxDead) audio.play(Sfx::Crash, 0.8f);
+      sfxDead = game.isDead();
       if (game.isDead()) {  // ölüm: koşu sonucu kaydı (bir kez), ölüm ekranı
         applyRun(save, makeRunStats(game));
         savePathNow();
@@ -662,10 +704,10 @@ int main(int, char**) {
       CameraInput cin{game.runnerX(), game.runnerY(), game.runnerZ(), game.waterLevel(),
                       (sup > kNoFloor * 0.5f && sup > 1.0f) ? 1.0f : 0.0f};
       updateCamera(camRig, cin, dt);
-      renderer.beginFrame(camRig.eye, camRig.target, Color{0.98f, 0.76f, 0.50f});
+      renderer.beginFrame(camRig.eye, camRig.target, kSkyDay);
       drawScene(renderer, game, elapsed, scratch, runner, skinScratch, preset, anim, dt);
     } else {
-      renderer.beginFrame(Vec3{0.0f, 0.0f, 0.0f}, Vec3{0.0f, 0.0f, 1.0f}, Color{0.36f, 0.20f, 0.12f});
+      renderer.beginFrame(Vec3{0.0f, 0.0f, 0.0f}, Vec3{0.0f, 0.0f, 1.0f}, kSkyDay);
     }
     renderer.endFrame();
 
@@ -677,11 +719,16 @@ int main(int, char**) {
       drawTextCentered(renderer, ui::kSubtitle, W * 0.5f, H * 0.32f + 60.0f, 3.0f, kCream);
       drawTextCentered(renderer, "DOKUNUN", W * 0.5f, H * 0.7f, 2.5f, kCream);
     } else if (now2 == Screen::MainMenu) {
-      drawTextCentered(renderer, ui::kTitle, W * 0.5f, H * 0.12f, 6.0f, kGold);
-      drawTextCentered(renderer, ui::kSubtitle, W * 0.5f, H * 0.12f + 52.0f, 3.0f, kCream);
+      drawMenuBackdrop(renderer, W, H);
+      // Başlık plakası: koyu zemin üstünde gölgeli büyük yazı (okunaklılık)
+      drawRect(renderer, W * 0.5f - 230.0f, H * 0.06f, 460.0f, 150.0f, kPanel);
+      drawTextCentered(renderer, ui::kTitle, W * 0.5f + 3.0f, H * 0.095f + 3.0f, 6.0f, kShadow);
+      drawTextCentered(renderer, ui::kTitle, W * 0.5f, H * 0.095f, 6.0f, kGold);
+      drawTextCentered(renderer, ui::kSubtitle, W * 0.5f, H * 0.095f + 74.0f, 3.0f, kCream);
       for (const auto& b : menuButtons) drawButton(renderer, b, kAccent, b.enabled ? nullptr : "YAKINDA");
-      std::snprintf(title, sizeof(title), "REKOR %d", save.highScore);
-      drawTextCentered(renderer, title, W * 0.5f, H * 0.92f, 2.5f, kCream);
+      drawRect(renderer, W * 0.5f - 230.0f, H * 0.90f, 460.0f, 52.0f, kPanel);
+      std::snprintf(title, sizeof(title), "REKOR %d    ALTIN %d", save.highScore, save.gold);
+      drawTextCentered(renderer, title, W * 0.5f, H * 0.90f + 14.0f, 2.8f, kCream);
     } else if (now2 == Screen::Missions) {
       drawTextCentered(renderer, "GÖREVLER", W * 0.5f, H * 0.12f, 4.5f, kGold);
       float y = H * 0.34f;
@@ -718,6 +765,7 @@ int main(int, char**) {
       hs.score = game.score();
       hs.gold = game.coinsCollected();
       hs.isot = save.isot;
+      hs.distance = static_cast<int>(game.runnerZ());
       hs.swimGauge = game.waterLevel();
       hs.swimming = game.inWater();
       hs.paused = game.isPaused();
@@ -760,6 +808,7 @@ int main(int, char**) {
     }
   }
 
+  audio.close();
   SDL_GL_DestroyContext(ctx);
   SDL_DestroyWindow(window);
   SDL_Quit();

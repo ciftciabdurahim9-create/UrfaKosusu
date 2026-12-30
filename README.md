@@ -24,9 +24,9 @@ C++17, SDL3, OpenGL 3.3 core (PC) / OpenGL ES 3.0 (Android), CMake, Android NDK.
 | Bölge adı bildirimi | **Tamamlandı** (2.5 sn, son 0.5 sn solar) |
 | Su dalgası (24 karo), balık kuyrukları, su geçişi sıçraması | **Tamamlandı**; ekranda doğrulanmadı |
 | Gölge haritası, gerçek materyal shader'ı (yansıma, pürüzlülük) | **Yok** |
-| Ses, müzik, efekt | **Yok** |
+| Ses efektleri (zıplama, kayma, para, çarpışma) | **Sentezlendi, test edildi (üretim ve karıştırma); cihazda duyulması doğrulanmadı.** Müzik yok. Dosya kullanılmaz; sesler `src/audio/Synth.cpp` içinde üretilir (lisans sorunu yok). |
 | Mağaza, karakter seçimi, koleksiyon | **Yok** |
-| Android APK | **Üretilmedi** (bu ortamda SDK/NDK yok) |
+| Android APK | **Üretilmedi.** Bu ortamda Android SDK/NDK indirilemiyor (dl.google.com erişim engeli); Gradle/AGP bağımlılıkları da bu yüzden alınamıyor. |
 
 ## Dizin yapısı
 
@@ -74,8 +74,9 @@ Tüm testler `g++ -std=c++17 -Wall -Wextra -Werror` ile derlenip çalıştırıl
 | pbr | GGX dağılımı, Fresnel, ortam kapanması, su yansıması, materyal yüzey tablosu |
 | png | PNG çözümü: 12 gerçek dosya (4 renk tipi × 3 sıkıştırma), bozuk dosya reddi |
 | env | çevre GLB'lerinin yüklenmesi, bozuk dosya reddi, yerleşim kuralları ve determinizm, sonsuz yol şeritleri |
+| audio | efekt sentezi: sonlu ve [-1,1] örnekler, sönümleme (tıkırtı yok), determinizm, süreler, karıştırıcının yuva sınırı ve kırpması |
 
-Son çalıştırma (Linux g++ 13.3, uyarılar hata): **13/13 geçti.**
+Son çalıştırma: CMake ile **gerçek SDL3 3.2.0** (kaynaktan derlendi; X11 video, offscreen) üzerinde `ctest` → **15/15 geçti**, derleme uyarısız. Ayrıca `g++ -Wall -Wextra -Werror` ile tek tek derlenen sürüm de geçti.
 
 ## Grafik sistemi (yarı gerçekçi 3D)
 
