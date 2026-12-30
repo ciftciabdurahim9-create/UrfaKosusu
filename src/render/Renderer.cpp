@@ -112,19 +112,23 @@ layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec3 aColor;
 uniform mat4 uViewProj;
-out vec3 vWorld;
+layout(location = 3) in float aPattern;
+out highp vec3 vWorld;
+out float vPattern;
 out vec3 vNormal;
 out vec3 vColor;
 void main() {
   vWorld = aPos;
   vNormal = aNormal;
   vColor = aColor;
+  vPattern = aPattern;
   gl_Position = uViewProj * vec4(aPos, 1.0);
 }
 )";
 
 const char* kFragBody = R"(
-in vec3 vWorld;
+in highp vec3 vWorld;
+in float vPattern;
 in vec3 vNormal;
 in vec3 vColor;
 uniform vec3 uEye;
@@ -132,10 +136,42 @@ uniform vec3 uFogColor;
 uniform float uFogNear;
 uniform float uFogFar;
 out vec4 fragColor;
+float hash(highp vec2 p) { return fract(sin(dot(mod(p, 97.0), vec2(12.9898, 78.233))) * 43758.5); }
+// Derzli örgü: taş başına ton farkı, derz koyu, üst kenarda ışık pahı
+float blocks(highp vec2 uv, vec2 size, float gap) {
+  highp vec2 q = uv / size;
+  q.x += 0.5 * mod(floor(q.y), 2.0);
+  vec2 f = fract(q) * size;
+  float edge = min(min(f.x, size.x - f.x), min(f.y, size.y - f.y));
+  float tone = 0.86 + 0.24 * hash(floor(q));
+  float bevel = 1.0 + 0.10 * step(size.y - 3.0 * gap, f.y);
+  return mix(0.62, tone * bevel, smoothstep(gap * 0.5, gap * 1.5, edge));
+}
+float noise(highp vec2 p) {
+  highp vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+             mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float surfaceTex(int id, vec3 n) {
+  highp vec3 p = vWorld;
+  highp vec2 uv = abs(n.y) > 0.7 ? p.xz : (abs(n.x) > 0.7 ? p.zy : p.xy);
+  float grain = (0.95 + 0.10 * hash(floor(uv * 14.0))) * (0.86 + 0.28 * noise(uv * 1.7));  // aşınma lekeleri
+  if (id == 1) return blocks(uv, vec2(0.90, 0.42), 0.025) * grain;
+  if (id == 2) return blocks(uv, vec2(0.46, 0.18), 0.015) * grain;
+  if (id == 3) return blocks(uv, vec2(0.62, 0.62), 0.025) * grain;
+  if (id == 4) return (0.86 + 0.20 * hash(vec2(floor(uv.x / 0.18), 3.0))) * grain;
+  if (id == 5) return blocks(uv, vec2(0.28, 0.34), 0.02);
+  return 1.0;
+}
 void main() {
   vec3 n = normalize(vNormal);
-  vec3 L = normalize(vec3(0.45, 1.0, 0.25));
-  vec3 lit = vColor;  // ışıklandırma CPU'da (PBR, src/render/Pbr.cpp)
+  int id = int(vPattern + 0.5);
+  vec3 lit = id > 0 ? vColor * surfaceTex(id, n) : vColor;  // ışıklandırma CPU'da (PBR, src/render/Pbr.cpp)
+  if (uFogNear < 1000.0 && n.y > 0.7 && vWorld.y < 0.05) {  // sahne zemini: duvar diplerine gölge
+    lit *= 1.0 - 0.34 * smoothstep(1.8, 4.6, vWorld.x) - 0.14 * smoothstep(2.8, 4.8, -vWorld.x);
+  }
   float d = distance(vWorld, uEye);
   float f = clamp((d - uFogNear) / (uFogFar - uFogNear), 0.0, 1.0);
   fragColor = vec4(mix(lit, uFogColor, f), 1.0);
@@ -189,6 +225,7 @@ bool Renderer::init() {
 #endif
   program_ = buildProgram();
   if (!program_) return false;
+  verts_.reserve(120000);  // kare başına yeniden ayırmayı önler
 
   uViewProj_ = glGetUniformLocation(program_, "uViewProj");
   uEye_ = glGetUniformLocation(program_, "uEye");
@@ -209,6 +246,9 @@ bool Renderer::init() {
   glEnableVertexAttribArray(2);
   glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, stride,
                         reinterpret_cast<const void*>(6 * sizeof(float)));
+  glEnableVertexAttribArray(3);
+  glVertexAttribPointer(3, 1, GL_FLOAT, GL_FALSE, stride,
+                        reinterpret_cast<const void*>(9 * sizeof(float)));
   glEnable(GL_DEPTH_TEST);
   return true;
 }
@@ -251,6 +291,8 @@ void Renderer::obox(Vec3 c, Vec3 h, float pitch, Color col) {
       float nl[3] = {0.0f, 0.0f, 0.0f};
       nl[axis] = static_cast<float>(sgn);
       const Vec3 wn = rotPitch(Vec3{nl[0], nl[1], nl[2]}, pitch);
+      const Vec3 fc = c + rotPitch(Vec3{nl[0] * hs[0], nl[1] * hs[1], nl[2] * hs[2]}, pitch);
+      if (lit_ && dot(wn, eye_ - fc) <= 0.0f) continue;  // arka yüz: ışık hesabı ve çizim yok
       for (int k = 0; k < 6; ++k) {
         float p[3];
         p[axis] = static_cast<float>(sgn) * hs[axis];
@@ -258,7 +300,7 @@ void Renderer::obox(Vec3 c, Vec3 h, float pitch, Color col) {
         p[a2] = corners[k][1] * hs[a2];
         const Vec3 wp = c + rotPitch(Vec3{p[0], p[1], p[2]}, pitch);
         const Color sc = shadeAt(col, wp, wn);
-        verts_.push_back({wp.x, wp.y, wp.z, wn.x, wn.y, wn.z, sc.r, sc.g, sc.b});
+        verts_.push_back({wp.x, wp.y, wp.z, wn.x, wn.y, wn.z, sc.r, sc.g, sc.b, lit_ ? surface_.pattern : 0.0f});
       }
     }
   }
@@ -267,8 +309,12 @@ void Renderer::obox(Vec3 c, Vec3 h, float pitch, Color col) {
 void Renderer::tri(const Vec3 p[3], const Vec3 n[3], Color col) {
   for (int k = 0; k < 3; ++k) {
     const Color sc = shadeAt(col, p[k], n[k]);
-    verts_.push_back({p[k].x, p[k].y, p[k].z, n[k].x, n[k].y, n[k].z, sc.r, sc.g, sc.b});
+    verts_.push_back({p[k].x, p[k].y, p[k].z, n[k].x, n[k].y, n[k].z, sc.r, sc.g, sc.b, lit_ ? surface_.pattern : 0.0f});
   }
+}
+
+void Renderer::triCulled(const Vec3 p[3], const Vec3 n[3], Color col) {
+  if (dot(n[0], eye_ - p[0]) > 0.0f) tri(p, n, col);
 }
 
 void Renderer::endFrame() { flush(); }
@@ -295,7 +341,7 @@ void Renderer::flush() {
   glUniform3f(uFogColor_, fog_.r, fog_.g, fog_.b);
   // HUD'da sis kapalı: çok uzak eşikler
   glUniform1f(uFogNear_, overlay_ ? 1.0e6f : 35.0f);
-  glUniform1f(uFogFar_, overlay_ ? 1.0e6f + 1.0f : 120.0f);
+  glUniform1f(uFogFar_, overlay_ ? 1.0e6f + 1.0f : 150.0f);
   glBindVertexArray(vao_);
   glBindBuffer(GL_ARRAY_BUFFER, vbo_);
   glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(verts_.size() * sizeof(Vertex)),

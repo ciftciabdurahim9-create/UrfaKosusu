@@ -6,10 +6,13 @@
 namespace urfa {
 
 // Balıklıgöl esinli sonsuz çevre: her parça (chunk) z ekseninde kZ uzunluğunda.
+enum class Shape : unsigned char { Box, Arch, Dome, Roof };
+
 struct Prim {
   Vec3 center;
   Vec3 half;
   Material mat;
+  Shape shape = Shape::Box;
 };
 
 constexpr float kChunkLen = 24.0f;

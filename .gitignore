@@ -36,4 +36,4 @@ Thumbs.db
 .DS_Store
 
 # Harici bağımlılık (SDL3 ayrı klonlanır)
-__pycache__/
+third_party/SDL/

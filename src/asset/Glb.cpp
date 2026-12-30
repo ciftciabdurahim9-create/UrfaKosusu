@@ -31,19 +31,11 @@ int sizeOf(int ctype) {
   }
 }
 
-// Herhangi bir sayısal accessor'ı float olarak okur (stride ve normalized dahil).
-bool readAccessor(const json::Value& root, const std::vector<uint8_t>& bin, int idx,
-                  std::vector<float>& out, int& comps, std::string& err) {
-  const json::Value* accs = root.find("accessors");
-  if (!accs || idx < 0 || idx >= static_cast<int>(accs->arr.size())) {
-    err = "accessor bulunamadi";
-    return false;
-  }
-  const json::Value& a = accs->arr[idx];
-  const int count = a.intOr("count", 0);
-  const int ctype = a.intOr("componentType", 0);
-  const bool norm = a.boolOr("normalized", false);
-  comps = compsOf(a.strOr("type", ""));
+// Ham bufferView okuyucu: bin'den count elemanı (comps bileşen) okur.
+// strideOverride > 0 ise bufferView'un byteStride'i yerine kullanılır (sparse değerleri sıkı paketlidir).
+bool readView(const json::Value& root, const std::vector<uint8_t>& bin, int bvIdx, long long extraOffset,
+              int count, int ctype, bool norm, int comps, long long strideOverride,
+              std::vector<float>& out, std::string& err) {
   const int csize = sizeOf(ctype);
   if (comps == 0 || csize == 0 || count < 0) {
     err = "desteklenmeyen accessor tipi";
@@ -51,20 +43,14 @@ bool readAccessor(const json::Value& root, const std::vector<uint8_t>& bin, int 
   }
   out.assign(static_cast<size_t>(count) * comps, 0.0f);
   if (count == 0) return true;
-  if (a.find("sparse")) {
-    err = "sparse accessor desteklenmiyor";
-    return false;
-  }
-  const int bvIdx = a.intOr("bufferView", -1);
-  if (bvIdx < 0) return true;  // glTF: başlangıç değeri sıfır
   const json::Value* bvs = root.find("bufferViews");
-  if (!bvs || bvIdx >= static_cast<int>(bvs->arr.size())) {
+  if (!bvs || bvIdx < 0 || bvIdx >= static_cast<int>(bvs->arr.size())) {
     err = "bufferView bulunamadi";
     return false;
   }
   const json::Value& bv = bvs->arr[bvIdx];
-  const long long base = static_cast<long long>(bv.intOr("byteOffset", 0)) + a.intOr("byteOffset", 0);
-  const long long stride = bv.intOr("byteStride", csize * comps);
+  const long long base = static_cast<long long>(bv.intOr("byteOffset", 0)) + extraOffset;
+  const long long stride = strideOverride > 0 ? strideOverride : bv.intOr("byteStride", csize * comps);
   const long long need = base + (static_cast<long long>(count) - 1) * stride + static_cast<long long>(comps) * csize;
   if (base < 0 || stride < csize * comps || need > static_cast<long long>(bin.size())) {
     err = "accessor veri sinirlarinin disinda";
@@ -87,6 +73,65 @@ bool readAccessor(const json::Value& root, const std::vector<uint8_t>& bin, int 
     }
   }
   return true;
+}
+
+// Sparse accessor: dense taban üzerine indeksli değerleri yazar (glTF 2.0, bölüm 3.6.2.3).
+bool applySparse(const json::Value& root, const std::vector<uint8_t>& bin, const json::Value& sp, int count,
+                 int ctype, bool norm, int comps, std::vector<float>& out, std::string& err) {
+  const int n = sp.intOr("count", 0);
+  const json::Value* si = sp.find("indices");
+  const json::Value* sv = sp.find("values");
+  if (!si || !sv || n < 0) {
+    err = "sparse tanimi eksik";
+    return false;
+  }
+  const int itype = si->intOr("componentType", 0);
+  std::vector<float> idx, val;
+  if (!readView(root, bin, si->intOr("bufferView", -1), si->intOr("byteOffset", 0), n, itype, false, 1,
+                sizeOf(itype), idx, err))
+    return false;
+  if (!readView(root, bin, sv->intOr("bufferView", -1), sv->intOr("byteOffset", 0), n, ctype, norm, comps,
+                sizeOf(ctype) * comps, val, err))
+    return false;
+  for (int k = 0; k < n; ++k) {
+    const float fi = idx[static_cast<size_t>(k)];
+    if (!(fi >= 0.0f) || fi >= static_cast<float>(count)) {
+      err = "sparse indeks sinir disi";
+      return false;
+    }
+    const size_t t = static_cast<size_t>(fi);
+    for (int c = 0; c < comps; ++c)
+      out[t * comps + c] = val[static_cast<size_t>(k) * comps + c];
+  }
+  return true;
+}
+
+// Herhangi bir sayısal accessor'ı float olarak okur (stride, normalized ve sparse dahil).
+bool readAccessor(const json::Value& root, const std::vector<uint8_t>& bin, int idx,
+                  std::vector<float>& out, int& comps, std::string& err) {
+  const json::Value* accs = root.find("accessors");
+  if (!accs || idx < 0 || idx >= static_cast<int>(accs->arr.size())) {
+    err = "accessor bulunamadi";
+    return false;
+  }
+  const json::Value& a = accs->arr[idx];
+  const int count = a.intOr("count", 0);
+  const int ctype = a.intOr("componentType", 0);
+  const bool norm = a.boolOr("normalized", false);
+  comps = compsOf(a.strOr("type", ""));
+  if (comps == 0 || sizeOf(ctype) == 0 || count < 0) {
+    err = "desteklenmeyen accessor tipi";
+    return false;
+  }
+  out.assign(static_cast<size_t>(count) * comps, 0.0f);
+  const int bvIdx = a.intOr("bufferView", -1);
+  if (bvIdx >= 0 && count > 0) {
+    if (!readView(root, bin, bvIdx, a.intOr("byteOffset", 0), count, ctype, norm, comps, 0, out, err))
+      return false;
+  }
+  const json::Value* sp = a.find("sparse");
+  if (!sp) return true;  // glTF: bufferView yoksa taban sıfırdır
+  return applySparse(root, bin, *sp, count, ctype, norm, comps, out, err);
 }
 
 void readNums(const json::Value* v, float* dst, int n) {
@@ -142,6 +187,10 @@ void sampleChannel(const Channel& ch, float t, float out[4]) {
     for (int c = 0; c < C; ++c) out[c] = key(0, c);
   } else if (t >= ch.times[K - 1]) {
     for (int c = 0; c < C; ++c) out[c] = key(K - 1, c);
+  } else if (ch.step) {  // STEP: önceki anahtar değer, bir sonrakine kadar sabit
+    size_t i = 0;
+    while (i + 1 < K && ch.times[i + 1] <= t) ++i;
+    for (int c = 0; c < C; ++c) out[c] = key(i, c);
   } else {
     size_t i = 0;
     while (i + 1 < K && ch.times[i + 1] <= t) ++i;
@@ -221,7 +270,10 @@ bool loadGlb(const std::vector<uint8_t>& data, ModelData& out, std::string& err)
     for (const auto& jn : nodes->arr) {
       Node n;
       n.name = jn.strOr("name", "");
-      if (jn.find("matrix")) { err = "node.matrix desteklenmiyor (TRS kullanın)"; return false; }
+      if (jn.find("matrix")) {
+        readNums(jn.find("matrix"), n.mat, 16);
+        n.hasMatrix = true;
+      }
       readNums(jn.find("translation"), n.t, 3);
       if (jn.find("rotation")) readNums(jn.find("rotation"), n.r, 4);
       if (jn.find("scale")) readNums(jn.find("scale"), n.s, 3);
@@ -392,6 +444,12 @@ bool loadGlb(const std::vector<uint8_t>& data, ModelData& out, std::string& err)
         else if (path == "scale") { ch.path = 2; ch.comps = 3; }
         else continue;  // weights vb. desteklenmiyor
         if (ch.node < 0 || ch.node >= static_cast<int>(out.nodes.size())) continue;
+        const std::string interp = js.strOr("interpolation", "LINEAR");
+        if (interp == "CUBICSPLINE") {
+          err = "CUBICSPLINE animasyon desteklenmiyor";
+          return false;
+        }
+        ch.step = interp == "STEP";
         int c1 = 0, c2 = 0;
         if (!readAccessor(root, bin, js.intOr("input", -1), ch.times, c1, err) || c1 != 1) {
           if (err.empty()) err = "animasyon zamanlari uyumsuz";
@@ -432,7 +490,13 @@ void evaluateGlobals(const ModelData& m, int clipIndex, float t, std::vector<Mat
     }
   }
   std::vector<Mat4> local(N);
-  for (size_t i = 0; i < N; ++i) local[i] = trsMatrix(trs[i].t, trs[i].r, trs[i].s);
+  for (size_t i = 0; i < N; ++i) {
+    if (m.nodes[i].hasMatrix) {  // glTF: matrix düğümleri animasyonlanamaz; TRS yok sayılır
+      std::memcpy(local[i].m, m.nodes[i].mat, sizeof(local[i].m));
+    } else {
+      local[i] = trsMatrix(trs[i].t, trs[i].r, trs[i].s);
+    }
+  }
   globals.assign(N, identity());
   std::vector<char> done(N, 0);
   for (size_t i = 0; i < N; ++i) resolveGlobal(i, m, local, globals, done);

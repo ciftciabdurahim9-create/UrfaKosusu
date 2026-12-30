@@ -12,8 +12,6 @@ enum class MenuId : int {
   Back,                                                            // alt ekranlar
   QualityLow, QualityMedium, QualityHigh,                          // ayarlar
   ClaimBase = 100,                                                 // görev ödülü: 100 + index
-  RunnerBase = 200,                                                // koşucu seçimi: 200 + index
-  BuyBase = 300,                                                   // koşucu satın alma: 300 + index
 };
 
 struct Button {
@@ -31,10 +29,6 @@ std::vector<Button> layoutBack(float screenW, float screenH);
 std::vector<Button> layoutSettings(float screenW, float screenH);
 // Görev satırları: her görev için bir ödül düğmesi (yalnızca tamamlanmış ve alınmamışlar etkin).
 std::vector<Button> layoutMissions(const SaveData& s, float screenW, float screenH);
-// Koşucu seçimi: her koşucu için bir düğme (sahip olunmayanlar pasif).
-std::vector<Button> layoutRunners(const SaveData& s, float screenW, float screenH);
-// Mağaza: sahip olunmayan koşucular için satın alma düğmeleri.
-std::vector<Button> layoutShop(const SaveData& s, float screenW, float screenH);
 MenuId hitMenu(const std::vector<Button>& buttons, float x, float y);
 
 }  // namespace urfa::ui

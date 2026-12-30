@@ -28,8 +28,19 @@ void updateCamera(CameraRig& rig, const CameraInput& in, float dt) {
   const float lookY = lerpf(lerpf(1.3f, 0.9f, w), 1.6f, rig.roof);
 
   // Dikey takip yumuşatılmış (zıplamada kamera sarsılmaz)
-  const Vec3 wantEye{in.x * 0.6f, up + in.y * 0.3f, in.z - back};
-  const Vec3 wantTarget{in.x * 0.6f, lookY + in.y * 0.15f, in.z + lookAhead};
+  // Ölüm: yavaş geri çekilme ve hafif yükselme (oyun sonu kadrajı)
+  rig.deadMix += (std::clamp(in.dead, 0.0f, 1.0f) - rig.deadMix) * (1.0f - std::exp(-dt * 2.0f));
+  back += 2.5f * rig.deadMix;
+  up += 0.8f * rig.deadMix;
+
+  // Çarpışma sarsıntısı: yeni darbe hemen uygulanır, sonra ~0.4 sn'de söner
+  rig.impactAmt = std::max(std::clamp(in.impact, 0.0f, 1.0f), rig.impactAmt - dt * 2.5f);
+  rig.shakeT += dt;
+  const float shakeX = 0.12f * rig.impactAmt * std::sin(rig.shakeT * 47.0f);
+  const float shakeY = 0.08f * rig.impactAmt * std::sin(rig.shakeT * 39.0f);
+
+  Vec3 wantEye{in.x * 0.6f + shakeX, up + in.y * 0.3f + shakeY, in.z - back};
+  const Vec3 wantTarget{in.x * 0.6f + shakeX, lookY + in.y * 0.15f + shakeY, in.z + lookAhead};
 
   if (!rig.ready) {
     rig.eye = wantEye;
@@ -40,6 +51,12 @@ void updateCamera(CameraRig& rig, const CameraInput& in, float dt) {
   const float alpha = 1.0f - std::exp(-dt * 7.0f);
   rig.eye = rig.eye + limitStep((wantEye - rig.eye) * alpha, kCamMaxSpeed * dt);
   rig.target = rig.target + limitStep((wantTarget - rig.target) * alpha, kCamMaxSpeed * dt);
+
+  // Karakterin içine girme koruması: göz noktası, karakter gövdesinden en az kCamMinDist uzakta
+  const Vec3 anchor{in.x, in.y + 1.0f, in.z};
+  const Vec3 away = rig.eye - anchor;
+  const float d = std::sqrt(dot(away, away));
+  if (d < kCamMinDist && d > 1e-4f) rig.eye = anchor + away * (kCamMinDist / d);
 }
 
 }  // namespace urfa

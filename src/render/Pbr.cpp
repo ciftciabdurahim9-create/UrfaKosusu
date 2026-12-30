@@ -9,15 +9,37 @@ float clamp01(float x) { return std::clamp(x, 0.0f, 1.0f); }
 }  // namespace
 
 Light defaultLight() {
-  // Gün batımı: sıcak güneş, sıcak-soğuk gölge ortamı (Balıklıgöl sahnesiyle uyumlu)
+  // Gündüz: nötr-sıcak güneş (öğleden sonra), gökyüzünden gelen mavimsi ortam ışığı.
+  // Sarı/turuncu baskı yok; gölgeler ayrışır, yüzeyler gerçekçi renkte görünür.
   Light L;
-  L.dir = normalize(Vec3{0.45f, 1.0f, 0.25f});
-  L.sun = {1.00f, 0.86f, 0.66f};
-  L.ambient = {0.36f, 0.32f, 0.30f};
+  L.dir = normalize(Vec3{0.45f, 0.85f, -0.30f});  // yüksek güneş, hafif yan açı
+  L.sun = {1.00f, 0.97f, 0.90f};
+  L.ambient = {0.46f, 0.50f, 0.56f};
   return L;
 }
 
+namespace {
+PbrSurface baseOf(Material m);
+float patternOf(Material m) {
+  switch (m) {
+    case Material::Stone: case Material::StoneDark: case Material::Basalt: return 1.0f;
+    case Material::Brick: case Material::Adobe: return 2.0f;
+    case Material::Pavement: return 3.0f;
+    case Material::Wood: return 4.0f;
+    case Material::Clay: return 5.0f;
+    default: return 0.0f;
+  }
+}
+}  // namespace
+
 PbrSurface pbrOf(Material m) {
+  PbrSurface s = baseOf(m);
+  s.pattern = patternOf(m);
+  return s;
+}
+
+namespace {
+PbrSurface baseOf(Material m) {
   switch (m) {
     case Material::Skin:      return {0.0f, 0.6f, false};
     case Material::Shirt:     return {0.0f, 0.9f, false};   // pamuk gömlek
@@ -48,6 +70,8 @@ PbrSurface pbrOf(Material m) {
   }
   return {0.0f, 0.9f, false};
 }
+
+}  // namespace
 
 float ggxDistribution(float ndh, float roughness) {
   const float a = std::max(roughness, 0.04f) * std::max(roughness, 0.04f);
@@ -105,9 +129,20 @@ Color shadePbr(const PbrSurface& s, Color albedo, Vec3 n, Vec3 v, const Light& L
   const float ambR = albedo.r * (1.0f - metal) * L.ambient.r * ao;
   const float ambG = albedo.g * (1.0f - metal) * L.ambient.g * ao;
   const float ambB = albedo.b * (1.0f - metal) * L.ambient.b * ao;
-  c.r += ambR;
-  c.g += ambG;
-  c.b += ambB;
+  // Yarım küre ortam ışığı: gökten soğuk-parlak, alttan sıcak-loş
+  const float up = 0.5f + 0.5f * n.y;
+  c.r += ambR * (0.85f + 0.30f * up);
+  c.g += ambG * (0.75f + 0.45f * up);
+  c.b += ambB * (0.65f + 0.70f * up);
+
+  // Metalik yüzey gökyüzü/ortamdan da ışık alır (yalnızca güneş speküleri yetmez:
+  // düz bir altın yüzey çoğu açıdan siyah görünürdü). Düşük kalitede env = 0 olsa bile çalışır.
+  const float mr = albedo.r * metal * L.ambient.r * ao * (0.85f + 0.35f * up);
+  const float mg = albedo.g * metal * L.ambient.g * ao * (0.85f + 0.35f * up);
+  const float mb = albedo.b * metal * L.ambient.b * ao * (0.85f + 0.35f * up);
+  c.r += mr;
+  c.g += mg;
+  c.b += mb;
 
   // Su: gökyüzü yansıması (Fresnel); env sıfırsa etkisiz
   if (s.water) {

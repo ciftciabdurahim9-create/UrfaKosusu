@@ -5,7 +5,8 @@
 
 namespace urfa {
 
-enum class Pose : unsigned char { Idle, Run, Jump, Slide, Swim };
+// Hit: çarpışma anı (kısa, geriye savrulma); Fall: düşüş (ölüm sonrası, kollar yukarı).
+enum class Pose : unsigned char { Idle, Run, Jump, Slide, Swim, Hit, Fall };
 
 // Bir uzuv/gövde parçası. Kutu, pitch (X ekseni) ile döndürülür.
 struct Part {
@@ -51,6 +52,7 @@ private:
   Pose from_ = Pose::Idle;
   Pose to_ = Pose::Idle;
   float t_ = 1.0f;
+  float land_ = 0.0f;  // iniş çömelmesinin kalan süresi (sn)
 };
 
 }  // namespace urfa

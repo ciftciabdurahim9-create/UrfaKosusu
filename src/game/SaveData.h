@@ -20,8 +20,6 @@ struct SaveData {
   int isot = 0;
   int runs = 0;
   Quality quality = Quality::Medium;
-  int selectedRunner = 0;        // Catalog indeksi
-  unsigned ownedRunners = 1u;    // bit i: i. koşucuya sahip (0. başlangıçta sahip)
   std::vector<Mission> missions;
 };
 
@@ -41,6 +39,7 @@ struct QualityPreset {
   bool fish;        // havuz balıkları
   bool waves;       // animasyonlu su yüzeyi
   bool pbrDetail;   // ortam kapanması ve su yansıması
+  bool envProps;    // GLB çevre modelleri (palmiye, araba, testi)
 };
 
 SaveData defaultSave();

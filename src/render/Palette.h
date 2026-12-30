@@ -17,7 +17,7 @@ inline Color colorOf(Material m) {
     case Material::Stone:     return {0.86f, 0.76f, 0.58f};
     case Material::StoneDark: return {0.66f, 0.55f, 0.40f};
     case Material::Pavement:  return {0.74f, 0.66f, 0.52f};
-    case Material::Water:     return {0.18f, 0.45f, 0.55f};
+    case Material::Water:     return {0.14f, 0.68f, 0.76f};  // turkuaz (gündüz)
     case Material::Awning:    return {0.70f, 0.20f, 0.16f};
     case Material::Wood:      return {0.42f, 0.27f, 0.15f};
     case Material::Lantern:   return {1.00f, 0.75f, 0.35f};

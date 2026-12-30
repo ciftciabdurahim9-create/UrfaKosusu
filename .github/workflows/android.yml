@@ -1,50 +1,16 @@
-name: Urfa Kosusu Android APK
-
-on:
-  push:
-    branches:
-      - main
-  workflow_dispatch:
-
+name: android-apk
+on: [push, workflow_dispatch]
 jobs:
-  build:
+  apk:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Kaynak kodunu al
-        uses: actions/checkout@v4
-
-      - name: Java 17 kur
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Gradle kur
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
-
-      - name: SDL3 indir
-        run: |
-          mkdir -p third_party
-          git clone --depth 1 --branch release-3.2.0 \
-            https://github.com/libsdl-org/SDL.git third_party/SDL
-
-      - name: Android araçlarını kur
-        run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            "platforms;android-34" \
-            "build-tools;34.0.0" \
-            "ndk;26.1.10909125" \
-            "cmake;3.22.1" || true
-
-      - name: APK derle
-        run: gradle -p android assembleDebug --no-daemon
-
-      - name: APK dosyasını yükle
-        uses: actions/upload-artifact@v4
-        with:
-          name: Urfa-Kosusu-V7-APK
-          path: android/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: '8.7'}
+      - run: git clone --depth 1 --branch release-3.2.0 https://github.com/libsdl-org/SDL.git third_party/SDL
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.1.10909125" "cmake;3.22.1" "platforms;android-34" > /dev/null
+      - run: gradle -p android assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with: {name: urfa-kosusu-debug, path: android/app/build/outputs/apk/debug/*.apk}

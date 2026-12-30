@@ -32,8 +32,6 @@ std::string serialize(const SaveData& s) {
   o += "isot=" + std::to_string(s.isot) + "\n";
   o += "runs=" + std::to_string(s.runs) + "\n";
   o += "quality=" + std::to_string(static_cast<int>(s.quality)) + "\n";
-  o += "runner=" + std::to_string(s.selectedRunner) + "\n";
-  o += "owned=" + std::to_string(s.ownedRunners) + "\n";
   for (const auto& m : s.missions)
     o += "mission." + m.id + "=" + std::to_string(m.progress) + "," + (m.claimed ? "1" : "0") + "\n";
   return o;
@@ -57,8 +55,6 @@ bool deserialize(const std::string& text, SaveData& out) {
     else if (key == "isot" && parseInt(val, v)) out.isot = std::max(0, v);
     else if (key == "runs" && parseInt(val, v)) out.runs = std::max(0, v);
     else if (key == "quality" && parseInt(val, v)) out.quality = static_cast<Quality>(std::clamp(v, 0, 2));
-    else if (key == "runner" && parseInt(val, v)) out.selectedRunner = std::clamp(v, 0, 2);
-    else if (key == "owned" && parseInt(val, v)) out.ownedRunners = static_cast<unsigned>(std::max(0, v)) | 1u;
     else if (key.rfind("mission.", 0) == 0) {
       const std::string id = key.substr(8);
       const size_t comma = val.find(',');
@@ -102,11 +98,11 @@ bool claimMission(SaveData& s, const std::string& id) {
 
 QualityPreset presetFor(Quality q) {
   switch (q) {
-    case Quality::Low: return {3, 1, false, false, false};
-    case Quality::Medium: return {4, 2, true, true, true};
-    case Quality::High: return {5, 3, true, true, true};
+    case Quality::Low: return {3, 1, false, false, false, false};
+    case Quality::Medium: return {4, 2, true, true, true, true};
+    case Quality::High: return {5, 3, true, true, true, true};
   }
-  return {4, 2, true, true, true};
+  return {4, 2, true, true, true, true};
 }
 
 }  // namespace urfa

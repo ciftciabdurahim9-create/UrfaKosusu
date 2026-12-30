@@ -8,7 +8,7 @@ constexpr float kLaneWidth = 2.2f;
 constexpr float kSpeedStart = 12.0f;
 constexpr float kSpeedMax = 26.0f;
 constexpr float kSpeedGainPerSec = 0.35f;
-constexpr float kLaneSwitchSpeed = 14.0f;
+constexpr float kLaneOmega = 40.0f;  // 0.2 sn içinde hedef şeride oturur
 constexpr float kJumpVelocity = 8.5f;
 constexpr float kGravity = 24.0f;
 constexpr float kHurdleHeight = 0.8f;
@@ -50,6 +50,7 @@ void GameLogic::reset() {
   zonesChunk_ = 0;
   spawnRegion_ = Region::Balikligol;
   x_ = laneX(1);
+  vx_ = 0.0f;
   y_ = 0.0f;
   vy_ = 0.0f;
   z_ = 0.0f;
@@ -137,7 +138,7 @@ void GameLogic::update(float dt) {
 
   speed_ = std::min(kSpeedMax, speed_ + kSpeedGainPerSec * dt);
   const float mul = (boostTimer_ > 0.0f ? kBoostMul : 1.0f) * (1.0f - kWaterSlow * waterLevel_) *
-                    (strokeTimer_ > 0.0f ? kStrokeMul : 1.0f) * speedMul_;
+                    (strokeTimer_ > 0.0f ? kStrokeMul : 1.0f);
   z_ += speed_ * mul * dt;
   boostTimer_ = std::max(0.0f, boostTimer_ - dt);
 
@@ -149,8 +150,12 @@ void GameLogic::update(float dt) {
     }
   }
 
-  const float step = kLaneSwitchSpeed * dt;
-  x_ += std::clamp(laneX(lane_) - x_, -step, step);
+  // Kritik sönümlü yay (kapalı çözüm): yumuşak kalkış ve duruş, taşma yok, kare hızından bağımsız
+  const float off = x_ - laneX(lane_);
+  const float j = vx_ + kLaneOmega * off;
+  const float decay = std::exp(-kLaneOmega * dt);
+  x_ = laneX(lane_) + (off + j * dt) * decay;
+  vx_ = (vx_ - kLaneOmega * j * dt) * decay;
 
   // Dikey hareket: havada yerçekimi, yerde destek yüksekliğine yaklaşma
   if (!onGround_) {
@@ -196,15 +201,6 @@ void GameLogic::onSwipe(float dx, float dy) {
   } else {
     onMoveRight();
   }
-}
-
-void GameLogic::setRunnerModifiers(float speedMul, float coinMul) {
-  speedMul_ = std::clamp(speedMul, 0.5f, 1.5f);
-  coinMul_ = std::clamp(coinMul, 0.5f, 2.0f);
-}
-
-int GameLogic::goldEarned() const {
-  return static_cast<int>(std::lround(static_cast<float>(coinsCollected_) * coinMul_));
 }
 
 void GameLogic::onMoveLeft() {
@@ -282,7 +278,10 @@ void GameLogic::spawnAhead() {
       else if (k == ZoneKind::Swim) spawnSwimPattern(z);
       else spawnRoofCoins(z);
     }
-    nextSpawnZ_ += randRange(kSpawnGapMin, kSpawnGapMax);
+    {
+      const float ease = std::max(0.25f, 1.0f - z / 3000.0f);
+      nextSpawnZ_ += kSpawnGapMin + (randRange(kSpawnGapMin, kSpawnGapMax) - kSpawnGapMin) * ease;
+    }
   }
 }
 

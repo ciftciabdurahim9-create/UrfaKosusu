@@ -21,16 +21,18 @@ set(GAME_SOURCES
     src/game/Character.cpp
     src/asset/Json.cpp
     src/asset/Glb.cpp
+    src/asset/Png.cpp
     src/platform/Assets.cpp
     src/platform/Storage.cpp
+    src/platform/Audio.cpp
+    src/audio/Synth.cpp
     src/game/SaveData.cpp
-    src/game/FrameLimiter.cpp
-    src/game/Catalog.cpp
     src/game/Camera.cpp
     src/game/Hud.cpp
     src/ui/Font.cpp
     src/ui/Menu.cpp
     src/world/UrfaWorld.cpp
+    src/world/EnvProps.cpp
     src/render/Pbr.cpp
     src/render/Renderer.cpp)
 
@@ -96,14 +98,25 @@ else()
   add_executable(urfa_character_test tests/character_test.cpp src/game/Character.cpp)
   add_executable(urfa_world_test tests/world_test.cpp src/world/UrfaWorld.cpp)
   add_executable(urfa_glb_test tests/glb_test.cpp src/asset/Glb.cpp src/asset/Json.cpp)
+  add_executable(urfa_png_test tests/png_test.cpp src/asset/Png.cpp src/asset/Glb.cpp src/asset/Json.cpp)
+  target_compile_definitions(urfa_png_test PRIVATE
+      URFA_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
+  add_executable(urfa_glb_ext_test tests/glb_ext_test.cpp src/asset/Glb.cpp src/asset/Json.cpp)
   add_executable(urfa_gameplay_test tests/gameplay_test.cpp src/game/GameLogic.cpp src/world/UrfaWorld.cpp)
   add_executable(urfa_mechanics_test tests/mechanics_test.cpp src/game/GameLogic.cpp src/game/Character.cpp src/world/UrfaWorld.cpp)
   add_executable(urfa_presentation_test tests/presentation_test.cpp src/game/Camera.cpp src/game/Hud.cpp src/ui/Font.cpp)
   add_executable(urfa_pbr_test tests/pbr_test.cpp src/render/Pbr.cpp)
-  add_executable(urfa_ui_test tests/ui_test.cpp src/game/Hud.cpp src/ui/Font.cpp src/ui/Menu.cpp src/game/Catalog.cpp src/game/SaveData.cpp src/platform/Storage.cpp)
+  add_executable(urfa_shapes_test tests/shapes_test.cpp src/world/UrfaWorld.cpp)
+  add_executable(urfa_ui_test tests/ui_test.cpp src/game/Hud.cpp src/ui/Font.cpp src/ui/Menu.cpp src/game/SaveData.cpp src/platform/Storage.cpp)
   add_executable(urfa_save_test tests/save_test.cpp src/game/SaveData.cpp src/platform/Storage.cpp)
-  add_executable(urfa_frame_test tests/frame_test.cpp src/game/FrameLimiter.cpp src/game/SaveData.cpp)
-  add_executable(urfa_catalog_test tests/catalog_test.cpp src/game/Catalog.cpp src/game/SaveData.cpp src/game/GameLogic.cpp src/world/UrfaWorld.cpp src/platform/Storage.cpp)
+  add_executable(urfa_audio_test tests/audio_test.cpp src/audio/Synth.cpp)
+  target_include_directories(urfa_audio_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+  add_executable(urfa_env_test tests/env_test.cpp src/world/EnvProps.cpp src/world/UrfaWorld.cpp src/asset/Glb.cpp src/asset/Json.cpp)
+  target_compile_definitions(urfa_env_test PRIVATE
+      URFA_ASSET_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/assets\")
+  add_executable(urfa_runner_model_test tests/runner_model_test.cpp src/asset/Glb.cpp src/asset/Json.cpp)
+  target_compile_definitions(urfa_runner_model_test PRIVATE
+      URFA_ASSET_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/assets\")
   target_compile_definitions(urfa_glb_test PRIVATE
       URFA_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
   enable_testing()
@@ -111,12 +124,16 @@ else()
   add_test(NAME character COMMAND urfa_character_test)
   add_test(NAME world COMMAND urfa_world_test)
   add_test(NAME glb COMMAND urfa_glb_test)
+  add_test(NAME glb_ext COMMAND urfa_glb_ext_test)
+  add_test(NAME png COMMAND urfa_png_test)
   add_test(NAME gameplay COMMAND urfa_gameplay_test)
   add_test(NAME mechanics COMMAND urfa_mechanics_test)
   add_test(NAME presentation COMMAND urfa_presentation_test)
   add_test(NAME ui COMMAND urfa_ui_test)
   add_test(NAME pbr COMMAND urfa_pbr_test)
+  add_test(NAME shapes COMMAND urfa_shapes_test)
   add_test(NAME save COMMAND urfa_save_test)
-  add_test(NAME frame COMMAND urfa_frame_test)
-  add_test(NAME catalog COMMAND urfa_catalog_test)
+  add_test(NAME env COMMAND urfa_env_test)
+  add_test(NAME audio COMMAND urfa_audio_test)
+  add_test(NAME runner_model COMMAND urfa_runner_model_test)
 endif()

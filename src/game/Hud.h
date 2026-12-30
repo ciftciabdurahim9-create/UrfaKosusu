@@ -15,6 +15,7 @@ struct HudState {
   bool dead;
   const char* region;  // bölge adı (Türkçe)
   int highScore;
+  int distance = 0;  // koşulan mesafe (metre, tam sayı)
 };
 
 enum class HudKind : unsigned char { Panel, BarBg, BarFill, Button, Icon };

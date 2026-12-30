@@ -145,6 +145,47 @@ int main() {
         CHECK(hitButton(r, q.x + 2.0f, q.y + 2.0f) == ButtonId::Pause);
   }
 
+  // Kamera: çarpışma sarsıntısı söner; ölüm geri çekilmesi; minimum mesafe korunur
+  {
+    CameraRig rig;
+    CameraInput calm{0.0f, 0.0f, 20.0f, 0.0f, 0.0f};
+    updateCamera(rig, calm, 0.016f);
+    const Vec3 base = rig.eye;
+    CameraInput hit{0.0f, 0.0f, 20.0f, 0.0f, 0.0f, 1.0f, 0.0f};
+    updateCamera(rig, hit, 0.016f);
+    CHECK(rig.impactAmt > 0.9f);
+    // 1 sn sonra sarsıntı tamamen sönmüş olmalı
+    for (int i = 0; i < 60; ++i) updateCamera(rig, calm, 0.016f);
+    CHECK(rig.impactAmt < 1e-4f);
+    CHECK(std::fabs(rig.eye.x - base.x) < 0.2f);
+  }
+  {
+    CameraRig rig;
+    CameraInput run{0.0f, 0.0f, 20.0f, 0.0f, 0.0f};
+    updateCamera(rig, run, 0.016f);
+    const float before = rig.eye.z;
+    CameraInput dead{0.0f, 0.0f, 20.0f, 0.0f, 0.0f, 0.0f, 1.0f};
+    for (int i = 0; i < 240; ++i) updateCamera(rig, dead, 0.016f);
+    CHECK(rig.deadMix > 0.9f);
+    CHECK(rig.eye.z < before - 1.5f);  // geriye çekildi
+  }
+  // Minimum mesafe: zıplama, su, çatı ve ani şerit değişimlerinde karakter içine girilmez
+  {
+    CameraRig rig;
+    bool safe = true;
+    for (int i = 0; i < 900; ++i) {
+      const float f = static_cast<float>(i);
+      CameraInput in{std::sin(f * 0.05f) * 2.0f, 4.5f * (std::sin(f * 0.02f) > 0.0f ? 1.0f : 0.0f),
+                     f * 0.3f, std::sin(f * 0.01f) > 0.5f ? 1.0f : 0.0f,
+                     std::sin(f * 0.013f) > 0.0f ? 1.0f : 0.0f};
+      updateCamera(rig, in, 0.016f);
+      const Vec3 anchor{in.x, in.y + 1.0f, in.z};
+      const Vec3 d = rig.eye - anchor;
+      if (std::sqrt(dot(d, d)) < kCamMinDist - 0.01f) safe = false;
+    }
+    CHECK(safe);
+  }
+
   if (failures == 0) std::printf("OK: kamera ve HUD testleri gecti\n");
   return failures == 0 ? 0 : 1;
 }

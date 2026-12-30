@@ -2,10 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-feature android:glEsVersion="0x00030000" android:required="true" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="true" />
-    <application android:label="Urfa Koşusu" android:hasCode="true">
+    <application android:label="URFA KOSUSU" android:hasCode="true">
         <activity
             android:name="org.libsdl.app.SDLActivity"
-            android:screenOrientation="landscape"
+            android:screenOrientation="portrait"
             android:configChanges="orientation|keyboardHidden|screenSize|smallestScreenSize|locale|layoutDirection|uiMode"
             android:exported="true">
             <intent-filter>

@@ -91,9 +91,6 @@ public:
   float runnerZ() const { return z_; }
   float speed() const { return speed_; }
   int coinsCollected() const { return coinsCollected_; }
-  // Seçilen koşucunun etkisi: hız çarpanı ve altın kazanç çarpanı (yeniden başlatmada korunur).
-  void setRunnerModifiers(float speedMul, float coinMul);
-  int goldEarned() const;  // toplanan altın * kazanç çarpanı
   int boostsCollected() const { return boostsCollected_; }
   int slidesDone() const { return slidesDone_; }
   int score() const;
@@ -128,9 +125,9 @@ private:
   float speed_ = 0.0f, nextSpawnZ_ = 0.0f;
   float slideTimer_ = 0.0f, boostTimer_ = 0.0f, strokeTimer_ = 0.0f;
   float waterLevel_ = 0.0f;
+  float vx_ = 0.0f;  // şerit değiştirme hızı
   bool onGround_ = true, dead_ = false, paused_ = false, sliding_ = false;
   int coinsCollected_ = 0, boostsCollected_ = 0, slidesDone_ = 0;
-  float speedMul_ = 1.0f, coinMul_ = 1.0f;
   std::vector<Obstacle> obstacles_;
   std::vector<Coin> coins_;
   std::vector<Boost> boosts_;

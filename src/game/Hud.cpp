@@ -13,17 +13,24 @@ HudRect rect(float x, float y, float w, float h, HudKind k, ButtonId b = ButtonI
 std::vector<HudRect> layoutHud(const HudState& s, float W, float H) {
   std::vector<HudRect> r;
   // Üst şerit: skor ve altın çubukları, sağda duraklat düğmesi
-  r.push_back(rect(8, 8, W - 16, 44, HudKind::Panel));
-  r.push_back(rect(16, 40, W * 0.4f, 8, HudKind::BarBg));
-  r.push_back(rect(16, 40, W * 0.4f * std::clamp(s.score / 1000.0f, 0.0f, 1.0f), 8,
-                   HudKind::BarFill, ButtonId::None, std::clamp(s.score / 1000.0f, 0.0f, 1.0f)));
-  const int goldIcons = std::min(s.gold, 10);
+  // Üst panel (2 satır + skor çubuğu). Koyu zemin: sahne üstünde okunaklılık.
+  r.push_back(rect(8, 8, W - 16, 74, HudKind::Panel));
+  const float skorBar = std::clamp(s.score / 1000.0f, 0.0f, 1.0f);
+  r.push_back(rect(16, 64, W * 0.4f, 6, HudKind::BarBg));
+  r.push_back(rect(16, 64, W * 0.4f * skorBar, 6, HudKind::BarFill, ButtonId::None, skorBar));
+  // Altın ve İsot simgeleri, ilgili metinlerin hemen sağında
+  char tmp[48];
+  std::snprintf(tmp, sizeof(tmp), "ALTIN %d", s.gold);
+  const float goldX = 16 + W * 0.45f + ui::textWidth(tmp, 2.5f) + 12.0f;
+  const int goldIcons = std::min(s.gold, 8);
   for (int i = 0; i < goldIcons; ++i)
-    r.push_back(rect(16 + W * 0.45f + static_cast<float>(i) * 10.0f, 18, 7, 7, HudKind::Icon));
+    r.push_back(rect(goldX + static_cast<float>(i) * 10.0f, 18, 7, 7, HudKind::Icon));
+  std::snprintf(tmp, sizeof(tmp), "ISOT %d", s.isot);
+  const float isotX = 16 + W * 0.45f + ui::textWidth(tmp, 2.2f) + 12.0f;
   const int isotIcons = std::min(s.isot, 5);
   for (int i = 0; i < isotIcons; ++i)
-    r.push_back(rect(16 + W * 0.45f + static_cast<float>(i) * 10.0f, 28, 7, 7, HudKind::Icon));
-  r.push_back(rect(W - 56, 12, 44, 36, HudKind::Button, ButtonId::Pause));
+    r.push_back(rect(isotX + static_cast<float>(i) * 10.0f, 46, 7, 7, HudKind::Icon));
+  r.push_back(rect(W - 58, 16, 46, 44, HudKind::Button, ButtonId::Pause));
 
   // Yüzme göstergesi (alt)
   if (s.swimming) {
@@ -78,11 +85,12 @@ std::vector<HudText> layoutHudText(const HudState& s, float W, float H) {
     std::snprintf(h.buf, sizeof(h.buf), "%s", str ? str : "");
     t.push_back(h);
   };
-  add(16, 12, 2.5f, "SKOR %d", s.score);
-  add(16 + W * 0.45f, 12, 2.5f, "ALTIN %d", s.gold);
-  add(16 + W * 0.45f, 24, 2.0f, "ISOT %d", s.isot);
-  addFixed(16, H - 74, 2.0f, s.region ? s.region : "");
-  if (s.swimming) addFixed(16, H - 62, 2.0f, "KULAÇ");
+  add(16, 14, 3.0f, "SKOR %d", s.score);
+  add(16 + W * 0.45f, 14, 2.5f, "ALTIN %d", s.gold);
+  add(16, 40, 2.4f, "MESAFE %d M", s.distance);
+  add(16 + W * 0.45f, 42, 2.2f, "ISOT %d", s.isot);
+  addFixed(16, H - 80, 2.5f, s.region ? s.region : "");
+  if (s.swimming) addFixed(16, H - 62, 2.5f, "KULAÇ");
 
   if (s.paused || s.dead) {
     const float sc = 4.0f;

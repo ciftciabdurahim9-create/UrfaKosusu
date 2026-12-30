@@ -1,5 +1,4 @@
 #include "Menu.h"
-#include "../game/Catalog.h"
 
 namespace urfa::ui {
 
@@ -11,10 +10,10 @@ std::vector<Button> layoutMainMenu(float W, float H) {
   };
   const Item items[] = {
       {MenuId::Play, true, "OYNA"},
-      {MenuId::Characters, true, "KARAKTERLER"},
-      {MenuId::Shop, true, "MAĞAZA"},
+      {MenuId::Characters, false, "KARAKTERLER"},
+      {MenuId::Shop, false, "MAĞAZA"},
       {MenuId::Missions, true, "GÖREVLER"},
-      {MenuId::Collection, true, "KOLEKSİYON"},
+      {MenuId::Collection, false, "KOLEKSİYON"},
       {MenuId::Settings, true, "AYARLAR"},
       {MenuId::Records, true, "REKORLAR"},
   };
@@ -53,33 +52,6 @@ std::vector<Button> layoutMissions(const SaveData& s, float W, float H) {
                    claimable, m.claimed ? "ALINDI" : (claimable ? "AL" : "")});
     y += 90.0f;
     ++idx;
-  }
-  return out;
-}
-
-std::vector<Button> layoutRunners(const SaveData& s, float W, float H) {
-  std::vector<Button> out;
-  const float bw = W * 0.7f, bh = 56.0f, gap = 16.0f;
-  float y = H * 0.34f;
-  for (int i = 0; i < runnerCount(); ++i) {
-    const bool owned = isRunnerOwned(s, i);
-    out.push_back({(W - bw) * 0.5f, y, bw, bh, static_cast<MenuId>(static_cast<int>(MenuId::RunnerBase) + i),
-                   owned, runnerSpec(i).name});
-    y += bh + gap;
-  }
-  return out;
-}
-
-std::vector<Button> layoutShop(const SaveData& s, float W, float H) {
-  std::vector<Button> out;
-  const float bw = W * 0.7f, bh = 56.0f, gap = 16.0f;
-  float y = H * 0.34f;
-  for (int i = 0; i < runnerCount(); ++i) {
-    const bool owned = isRunnerOwned(s, i);
-    const bool canAfford = s.gold >= runnerSpec(i).cost;
-    out.push_back({(W - bw) * 0.5f, y, bw, bh, static_cast<MenuId>(static_cast<int>(MenuId::BuyBase) + i),
-                   !owned && canAfford, owned ? "SAHİP" : (canAfford ? "SATIN AL" : "ALTIN YETERSİZ")});
-    y += bh + gap;
   }
   return out;
 }

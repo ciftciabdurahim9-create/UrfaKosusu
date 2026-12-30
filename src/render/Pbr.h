@@ -9,6 +9,7 @@ struct PbrSurface {
   float metallic;
   float roughness;
   bool water;  // su: Fresnel yansıması (gökyüzü rengi)
+  float pattern = 0.0f;  // prosedürel doku: 1 kesme taş, 2 tuğla/kerpiç, 3 parke, 4 ahşap, 5 kiremit
 };
 
 // Güneş ve ortam ışığı. dir: yüzeyden ışığa doğru birim vektör.

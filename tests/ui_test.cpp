@@ -54,16 +54,16 @@ int main() {
     CHECK(b.size() == 7);
     int enabled = 0;
     for (const auto& x : b) if (x.enabled) ++enabled;
-    // Tüm ana menü düğmeleri çalışır: Oyna, Karakterler, Mağaza, Görevler, Koleksiyon, Ayarlar, Rekorlar.
-    CHECK(enabled == 7);
+    // Çalışan: Oyna, Görevler, Ayarlar, Rekorlar. Yakında: Karakterler, Mağaza, Koleksiyon.
+    CHECK(enabled == 4);
     for (const auto& x : b) {
       CHECK(x.x >= 0 && x.x + x.w <= 540.0f);
       CHECK(x.y >= 0 && x.y + x.h <= 960.0f);
     }
     // Oyna düğmesine dokunma
     CHECK(hitMenu(b, b[0].x + 5, b[0].y + 5) == MenuId::Play);
-    // Karakterler düğmesi artık çalışır
-    CHECK(hitMenu(b, b[1].x + 5, b[1].y + 5) == MenuId::Characters);
+    // Yakında düğmesi tepki vermez
+    CHECK(hitMenu(b, b[1].x + 5, b[1].y + 5) == MenuId::None);
     CHECK(hitMenu(b, 0.0f, 0.0f) == MenuId::None);
   }
   // Alt ekran düğmeleri ve ayarlar

@@ -3,12 +3,12 @@ plugins {
 }
 
 android {
-    namespace 'com.urfakosusu.game'
+    namespace 'com.urfa.kosusu'
     compileSdk 34
     ndkVersion '26.1.10909125'
 
     defaultConfig {
-        applicationId 'com.urfakosusu.game'
+        applicationId 'com.urfa.kosusu'
         minSdk 24
         targetSdk 34
         versionCode 1

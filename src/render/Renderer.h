@@ -15,6 +15,7 @@ public:
   void box(Vec3 center, Vec3 half, Color color);
   void obox(Vec3 center, Vec3 half, float pitch, Color color);  // X ekseni döndürmeli
   void tri(const Vec3 p[3], const Vec3 n[3], Color color);  // skin'lenmiş üçgen
+  void triCulled(const Vec3 p[3], const Vec3 n[3], Color color);  // arka yüz elenir
   void endFrame();
   // HUD katmanı: 3D sahneden sonra piksel koordinatlarında (0,0 sol üst) çizilir.
   void beginOverlay(int widthPx, int heightPx);
@@ -29,6 +30,7 @@ private:
     float px, py, pz;
     float nx, ny, nz;
     float r, g, b;
+    float pattern;
   };
 
   std::vector<Vertex> verts_;
