@@ -46,6 +46,7 @@ GFX_FN(void, glViewport, GLint, GLint, GLsizei, GLsizei)
 GFX_FN(void, glClearColor, GLfloat, GLfloat, GLfloat, GLfloat)
 GFX_FN(void, glClear, GLbitfield)
 GFX_FN(void, glEnable, GLenum)
+GFX_FN(void, glDisable, GLenum)
 GFX_FN(void, glDrawArrays, GLenum, GLint, GLsizei)
 GFX_FN(void, glGenVertexArrays, GLsizei, GLuint*)
 GFX_FN(void, glBindVertexArray, GLuint)
@@ -84,7 +85,7 @@ bool loadGl() {
     std::fprintf(stderr, "GL fonksiyonu yuklenemedi: %s\n", #fn);            \
     return false;                                                             \
   }
-  GFX_LOAD(glViewport) GFX_LOAD(glClearColor) GFX_LOAD(glClear) GFX_LOAD(glEnable)
+  GFX_LOAD(glViewport) GFX_LOAD(glClearColor) GFX_LOAD(glClear) GFX_LOAD(glEnable) GFX_LOAD(glDisable)
   GFX_LOAD(glDrawArrays) GFX_LOAD(glGenVertexArrays) GFX_LOAD(glBindVertexArray)
   GFX_LOAD(glGenBuffers) GFX_LOAD(glBindBuffer) GFX_LOAD(glBufferData)
   GFX_LOAD(glEnableVertexAttribArray) GFX_LOAD(glVertexAttribPointer)
@@ -323,6 +324,7 @@ void Renderer::beginOverlay(int widthPx, int heightPx) {
   flush();  // sahne çizildi
   overlay_ = true;
   lit_ = false;
+  glDisable(GL_DEPTH_TEST);
   viewProj_ = orthographic(0.0f, static_cast<float>(widthPx), static_cast<float>(heightPx), 0.0f, -10.0f, 10.0f);
   glClear(GL_DEPTH_BUFFER_BIT);  // HUD her zaman üstte
 }
@@ -331,6 +333,7 @@ void Renderer::endOverlay() {
   flush();
   overlay_ = false;
   lit_ = true;
+  glEnable(GL_DEPTH_TEST);
 }
 
 void Renderer::flush() {
