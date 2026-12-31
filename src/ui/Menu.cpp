@@ -1,7 +1,6 @@
 #include "Menu.h"
 #include <algorithm>
 #include "../game/Catalog.h"
-#include <algorithm>
 
 namespace urfa::ui {
 
