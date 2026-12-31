@@ -144,12 +144,15 @@ uniform float uFogFar;
 out vec4 fragColor;
 void main() {
   vec3 n = normalize(vNormal);
-  vec3 L = normalize(vec3(0.45, 1.0, 0.25));
+  vec3 L = normalize(vec3(0.65, 0.82, 0.35));
   vec3 lit = vColor;
   if (uOverlay < 0.5 && vWater.x > 0.5 && n.y > 0.5) {
     float a = vWorld.x * 2.4 + uTime * 1.4;
     float b = vWorld.z * 1.8 - uTime * 0.8;
-    vec3 wn = normalize(vec3(-0.10*cos(a), 1.0, -0.08*cos(b)));
+    float crossWave = dot(vWorld.xz, vec2(3.7, 2.9)) + uTime * 1.15;
+    float fineWave = dot(vWorld.xz, vec2(-6.1, 4.3)) - uTime * 1.9;
+    vec3 wn = normalize(vec3(-0.065*cos(a)-0.035*cos(crossWave),
+                             1.0, -0.055*cos(b)-0.025*cos(fineWave)));
     vec3 v = normalize(uEye - vWorld);
     float fr = 0.02 + 0.80*pow(1.0-max(dot(v,wn),0.0),5.0);
     vec3 refl = reflect(-v,wn);
@@ -157,14 +160,17 @@ void main() {
     lit = mix(vec3(0.035,0.31,0.34), vec3(0.14,0.55,0.53), 0.5+0.5*sin(a+b)*0.18);
     if(uDetail > 0.5) {
       lit = mix(lit, sky, fr);
-      lit += vec3(1.0,0.81,0.48)*pow(max(dot(wn,normalize(v+L)),0.0),72.0)*0.38;
+      lit += vec3(1.0,0.81,0.48)*pow(max(dot(wn,normalize(v+L)),0.0),48.0)*0.30;
       float foam = (1.0-smoothstep(0.0,0.17,vWater.y))*(0.15+0.085*sin(a+b));
       lit = mix(lit,vec3(0.75,0.91,0.85),foam);
     }
   } else if (uOverlay < 0.5 && uDetail > 0.5) {
     // Subtle world-space limestone/fabric texture, no texture allocation.
     float grit = fract(sin(dot(floor(vWorld*13.0),vec3(12.9898,78.233,29.71)))*43758.5453);
-    lit *= 0.93+0.10*grit;
+    float mottling = sin(vWorld.x*2.1 + sin(vWorld.z*1.7)) *
+                     sin(vWorld.y*3.3 + vWorld.z*1.4);
+    float fade = 1.0 - smoothstep(8.0, 28.0, distance(vWorld,uEye));
+    lit *= 1.0 + fade * (0.075*mottling + 0.09*(grit-0.5));
   }
   if (uOverlay > 0.5) { fragColor = vec4(vColor,1.0); return; }
   float d = distance(vWorld, uEye);
