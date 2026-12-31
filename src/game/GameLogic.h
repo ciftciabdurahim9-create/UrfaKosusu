@@ -116,7 +116,7 @@ private:
   void spawnSwimPattern(float z);
   void spawnRoofCoins(float z);
   void addCoinRow(int lane, float z);
-  void collide();
+  void collide(float previousZ);
   void cull();
 
   uint32_t seed_;
