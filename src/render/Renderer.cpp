@@ -132,6 +132,7 @@ uniform vec3 uEye;
 uniform vec3 uFogColor;
 uniform float uFogNear;
 uniform float uFogFar;
+uniform float uWetness;
 out vec4 fragColor;
 void main() {
   // Overlay colors must remain unchanged.
@@ -183,6 +184,18 @@ void main() {
   // Warm highlights, cooler shadows; preserve the existing CPU PBR lighting.
   float luminance = dot(lit, vec3(0.2126, 0.7152, 0.0722));
   lit *= mix(vec3(0.92, 0.97, 1.06), vec3(1.06, 1.02, 0.94), luminance);
+  // Rain leaves a restrained reflective film on near-horizontal street surfaces.
+  // This is a lightweight specular approximation, not screen-space reflection.
+  float wetHeight = 1.0 - smoothstep(0.22, 1.15, abs(vWorld.y));
+  float wetFacing = smoothstep(0.48, 0.92, abs(N.y));
+  float wetMask = clamp(uWetness * wetHeight * wetFacing, 0.0, 1.0);
+  vec3 V = normalize(uEye - vWorld);
+  vec3 sunDir = normalize(vec3(0.42, 0.82, 0.31));
+  vec3 reflectedSun = reflect(-sunDir, N);
+  float wetGlint = pow(max(dot(reflectedSun, V), 0.0), 38.0);
+  lit = mix(lit, lit * 0.84, wetMask * 0.28);
+  lit += vec3(0.72, 0.79, 0.84) * wetGlint * wetMask * 0.24;
+
   float d = distance(vWorld, uEye);
   float distanceFog = smoothstep(uFogNear, uFogFar, d);
 
@@ -250,6 +263,7 @@ bool Renderer::init() {
   uFogColor_ = glGetUniformLocation(program_, "uFogColor");
   uFogNear_ = glGetUniformLocation(program_, "uFogNear");
   uFogFar_ = glGetUniformLocation(program_, "uFogFar");
+  uWetness_ = glGetUniformLocation(program_, "uWetness");
 
   glGenVertexArrays(1, &vao_);
   glGenBuffers(1, &vbo_);
@@ -471,6 +485,7 @@ void Renderer::flush() {
   // Negative near distance explicitly disables world grading and fog for HUD.
   glUniform1f(uFogNear_, overlay_ ? -1.0f : 42.0f);
   glUniform1f(uFogFar_, overlay_ ? 1.0f : 135.0f);
+  glUniform1f(uWetness_, overlay_ ? 0.0f : wetness_);
   glBindVertexArray(vao_);
   glBindBuffer(GL_ARRAY_BUFFER, vbo_);
   glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(verts_.size() * sizeof(Vertex)),
