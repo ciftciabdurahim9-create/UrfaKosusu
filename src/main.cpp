@@ -318,8 +318,8 @@ void drawRect(Renderer& r, float x, float y, float w, float h, Color c) {
 
 const Color kCream{0.98f, 0.93f, 0.82f};
 const Color kGold{1.00f, 0.80f, 0.20f};
-const Color kPanel{0.12f, 0.09f, 0.07f};
-const Color kAccent{0.66f, 0.18f, 0.12f};
+const Color kPanel{0.10f, 0.15f, 0.20f};
+const Color kAccent{0.20f, 0.29f, 0.36f};
 const Color kDisabled{0.30f, 0.28f, 0.26f};
 
 // Görev adları (kimlik -> Türkçe metin)
@@ -332,7 +332,8 @@ const char* missionTitle(const std::string& id) {
 }
 
 void drawButton(Renderer& r, const ui::Button& b, Color panel, const char* tag) {
-  drawRect(r, b.x, b.y, b.w, b.h, b.enabled ? panel : kDisabled);
+  drawRect(r, b.x, b.y, b.w, b.h, b.enabled ? kGold : kDisabled);
+  drawRect(r, b.x + 2.0f, b.y + 2.0f, b.w - 4.0f, b.h - 4.0f, b.enabled ? panel : kDisabled);
   drawTextCentered(r, b.label, b.x + b.w * 0.5f, b.y + b.h * 0.5f - 14.0f, 4.0f,
                    b.enabled ? kCream : Color{0.6f, 0.58f, 0.56f});
   if (tag) drawText(r, tag, b.x + b.w - ui::textWidth(tag, 1.5f) - 8.0f, b.y + b.h - 12.0f, 1.5f, kGold);
@@ -417,6 +418,7 @@ int main(int, char**) {
   auto savePathNow = [&]() { writeTextFile(savefile, serialize(save)); };
   auto startRun = [&]() {
     game.reset();
+    camRig = CameraRig{};
     const RunnerSpec& rs = selectedRunner(save);
     game.setRunnerModifiers(rs.speedMul, rs.coinMul);
     lastRegion = -1;
@@ -630,7 +632,7 @@ int main(int, char**) {
       CameraInput cin{game.runnerX(), game.runnerY(), game.runnerZ(), game.waterLevel(),
                       (sup > kNoFloor * 0.5f && sup > 1.0f) ? 1.0f : 0.0f};
       updateCamera(camRig, cin, dt);
-      renderer.beginFrame(camRig.eye, camRig.target, Color{0.98f, 0.76f, 0.50f});
+      renderer.beginFrame(camRig.eye, camRig.target, Color{0.48f, 0.72f, 0.94f});
       drawScene(renderer, game, elapsed, scratch, runner, skinScratch, preset, anim, dt);
     } else {
       renderer.beginFrame(Vec3{0.0f, 0.0f, 0.0f}, Vec3{0.0f, 0.0f, 1.0f}, Color{0.36f, 0.20f, 0.12f});
