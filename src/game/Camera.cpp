@@ -28,15 +28,20 @@ void updateCamera(CameraRig& rig, const CameraInput& in, float dt) {
   const float lookY = lerpf(lerpf(1.3f, 0.9f, w), 1.6f, rig.roof);
 
   // Dikey takip yumuşatılmış (zıplamada kamera sarsılmaz)
-  const Vec3 wantEye{in.x * 0.6f, up + in.y * 0.3f, in.z - back};
-  const Vec3 wantTarget{in.x * 0.6f, lookY + in.y * 0.15f, in.z + lookAhead};
+  const Vec3 wantEye{in.x * 0.6f, up + in.y * 0.85f, in.z - back};
+  const Vec3 wantTarget{in.x * 0.6f, lookY + in.y * 0.85f, in.z + lookAhead};
 
   if (!rig.ready) {
     rig.eye = wantEye;
     rig.target = wantTarget;
     rig.ready = true;
+    rig.previousZ = in.z;
     return;
   }
+  const float dz = in.z - rig.previousZ;
+  rig.previousZ = in.z;
+  rig.eye.z += dz;
+  rig.target.z += dz;
   const float alpha = 1.0f - std::exp(-dt * 7.0f);
   rig.eye = rig.eye + limitStep((wantEye - rig.eye) * alpha, kCamMaxSpeed * dt);
   rig.target = rig.target + limitStep((wantTarget - rig.target) * alpha, kCamMaxSpeed * dt);
