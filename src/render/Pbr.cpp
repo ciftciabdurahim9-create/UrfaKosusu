@@ -11,9 +11,9 @@ float clamp01(float x) { return std::clamp(x, 0.0f, 1.0f); }
 Light defaultLight() {
   // Gün batımı: sıcak güneş, sıcak-soğuk gölge ortamı (Balıklıgöl sahnesiyle uyumlu)
   Light L;
-  L.dir = normalize(Vec3{0.45f, 1.0f, 0.25f});
-  L.sun = {1.00f, 0.86f, 0.66f};
-  L.ambient = {0.36f, 0.32f, 0.30f};
+  L.dir = normalize(Vec3{0.65f, 0.82f, 0.35f});
+  L.sun = {1.00f, 0.90f, 0.76f};
+  L.ambient = {0.34f, 0.37f, 0.42f};
   return L;
 }
 
@@ -29,7 +29,7 @@ PbrSurface pbrOf(Material m) {
     case Material::Stone:     return {0.0f, 0.9f, false};   // kireçtaşı
     case Material::StoneDark: return {0.0f, 0.85f, false};
     case Material::Pavement:  return {0.0f, 0.85f, false};
-    case Material::Water:     return {0.0f, 0.05f, true};   // durgun su
+    case Material::Water:     return {0.0f, 0.14f, true};   // durgun su
     case Material::Awning:    return {0.0f, 0.9f, false};   // tente bezi
     case Material::Wood:      return {0.0f, 0.7f, false};
     case Material::Lantern:   return {0.3f, 0.3f, false};   // pirinç fener
@@ -55,7 +55,9 @@ float ggxDistribution(float ndh, float roughness) {
   const float a = std::max(roughness, 0.04f) * std::max(roughness, 0.04f);
   const float a2 = a * a;
   const float d = ndh * ndh * (a2 - 1.0f) + 1.0f;
-  return a2 / (kPi * d * d);
+  // Avoid cancellation near a perfectly aligned, smooth highlight.
+  const float stableD = std::max(d, a2);
+  return a2 / (kPi * stableD * stableD);
 }
 
 float fresnelSchlick(float cosTheta, float f0) {
