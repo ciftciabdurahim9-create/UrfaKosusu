@@ -340,7 +340,7 @@ bool loadGlb(const std::vector<uint8_t>& data, ModelData& out, std::string& err)
         prim.material = jp.intOr("material", -1);
 
         int comps = 0;
-        std::vector<float> pos, nrm, uv, jnt, wgt, idx;
+        std::vector<float> pos, nrm, uv, uv1, tangent, jnt, wgt, idx;
         const int pIdx = attr(*attrs, "POSITION");
         if (pIdx < 0 || !readAccessor(root, bin, pIdx, pos, comps, err) || comps != 3) {
           if (err.empty()) err = "POSITION gerekli";
@@ -359,6 +359,21 @@ bool loadGlb(const std::vector<uint8_t>& data, ModelData& out, std::string& err)
         if (const int ti = attr(*attrs, "TEXCOORD_0"); ti >= 0) {
           if (!readAccessor(root, bin, ti, uv, comps, err) || comps != 2 || uv.size() != V * 2) {
             if (err.empty()) err = "TEXCOORD_0 uyumsuz";
+            return false;
+          }
+        }
+        uv1.assign(V * 2, 0.0f);
+        if (const int ti1 = attr(*attrs, "TEXCOORD_1"); ti1 >= 0) {
+          if (!readAccessor(root, bin, ti1, uv1, comps, err) || comps != 2 || uv1.size() != V * 2) {
+            if (err.empty()) err = "TEXCOORD_1 uyumsuz";
+            return false;
+          }
+        }
+        tangent.assign(V * 4, 0.0f);
+        for (size_t v = 0; v < V; ++v) tangent[v * 4 + 3] = 1.0f;
+        if (const int tan = attr(*attrs, "TANGENT"); tan >= 0) {
+          if (!readAccessor(root, bin, tan, tangent, comps, err) || comps != 4 || tangent.size() != V * 4) {
+            if (err.empty()) err = "TANGENT uyumsuz";
             return false;
           }
         }
@@ -383,6 +398,9 @@ bool loadGlb(const std::vector<uint8_t>& data, ModelData& out, std::string& err)
           for (int c = 0; c < 3; ++c) { sv.pos[c] = pos[v * 3 + c]; sv.nrm[c] = nrm[v * 3 + c]; }
           sv.uv[0] = uv[v * 2];
           sv.uv[1] = uv[v * 2 + 1];
+          sv.uv1[0] = uv1[v * 2];
+          sv.uv1[1] = uv1[v * 2 + 1];
+          for (int c = 0; c < 4; ++c) sv.tangent[c] = tangent[v * 4 + c];
           for (int c = 0; c < 4; ++c) {
             sv.joints[c] = static_cast<uint16_t>(jnt[v * 4 + c]);
             sv.weights[c] = wgt[v * 4 + c];
