@@ -48,7 +48,7 @@ std::vector<Button> layoutMainMenu(float W, float H) {
   const float bw = W * 0.76f;
   const float gap = std::min(14.0f, std::max(6.0f, H * 0.015f));
   const float available = H * 0.54f - gap * (count - 1);
-  const float bh = std::min(56.0f, std::max(30.0f, available / count));
+  const float bh = std::min(56.0f, std::max(24.0f, available / count));
   float y = H * 0.34f;
   for (const Item& it : items) {
     out.push_back({(W - bw) * 0.5f, y, bw, bh, it.id, it.enabled, it.label});
