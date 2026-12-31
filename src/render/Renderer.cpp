@@ -151,6 +151,15 @@ void main() {
   float chroma = max(max(lit.r,lit.g),lit.b)-min(min(lit.r,lit.g),lit.b);
   float stoneWeight = 1.0-smoothstep(0.12,0.40,chroma);
   lit *= 1.0 + mineral * detailFade * (0.25+0.75*stoneWeight);
+  // Directional grain and woven threads, filtered by pixel footprint.
+  float warm = smoothstep(0.025,0.15,lit.r-lit.b);
+  float wood = warm * smoothstep(0.015,0.09,lit.r-lit.g) * (1.0-smoothstep(0.18,0.38,chroma));
+  float fiberCoord = p.x*31.0+p.z*29.0+2.0*sin(p.y*3.0);
+  float fiber = sin(fiberCoord)* (1.0-smoothstep(0.5,3.0,fwidth(fiberCoord)));
+  float weaveCoord = p.y*75.0;
+  float weave = sin(weaveCoord)*sin(p.z*65.0+p.x*65.0);
+  weave *= 1.0-smoothstep(0.5,3.0,fwidth(weaveCoord)+fwidth(p.z*65.0+p.x*65.0));
+  lit *= 1.0+detailFade*(wood*0.085*fiber+smoothstep(0.28,0.55,chroma)*0.035*weave);
   // Warm highlights, cooler shadows; preserve the existing CPU PBR lighting.
   float luminance = dot(lit, vec3(0.2126, 0.7152, 0.0722));
   lit *= mix(vec3(0.92, 0.97, 1.06), vec3(1.06, 1.02, 0.94), luminance);
