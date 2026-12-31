@@ -152,6 +152,22 @@ int main() {
     CHECK(!loadGlb(makeGlb(js, bin), m, err));
   }
 
+  // 6) Normal-map materyal metadata: texture index, TEXCOORD set ve scale korunur.
+  {
+    const std::string js =
+        R"({"asset":{"version":"2.0"},"images":[{"uri":"normal.png"}],)"
+        R"("textures":[{"source":0}],)"
+        R"("materials":[{"name":"stone-normal","normalTexture":{"index":0,"texCoord":1,"scale":0.65}}]})";
+    ModelData m;
+    std::string err;
+    CHECK(loadGlb(makeGlb(js, {}), m, err));
+    CHECK(m.materials.size() == 1);
+    CHECK(m.materials[0].normalTexture == 0);
+    CHECK(m.materials[0].normalTexCoord == 1);
+    CHECK(near(m.materials[0].normalScale, 0.65f));
+    CHECK(m.imageUris.size() == 1 && m.imageUris[0] == "normal.png");
+  }
+
   if (failures) {
     std::printf("glb_ext: %d hata\n", failures);
     return 1;
