@@ -57,6 +57,17 @@ void buildBalikligolChunk(int i, std::vector<Prim>& o, int lod) {
     }
   }
 
+  if (lod == 0) {
+    for (float side : {-1.0f, 1.0f}) {
+      for (int k = 0; k < 4; ++k) {
+        const float z = z0 + 3.0f + k * 6.0f;
+        o.push_back({{side * 5.06f, 2.1f, z}, {0.07f, 2.1f, 0.20f}, Material::StoneDark});
+        o.push_back({{side * 5.03f, 4.2f, z}, {0.16f, 0.12f, 0.36f}, Material::Stone});
+      }
+      o.push_back({{side * 5.04f, 3.65f, zc}, {0.10f, 0.10f, hl}, Material::StoneDark});
+    }
+  }
+
   // Duvar fenerleri
   for (int s = 0; s < 3 && lod == 0; ++s) {
     const float zl = z0 + 2.5f + static_cast<float>(s) * 8.0f;
@@ -266,6 +277,38 @@ void buildRegionChunk(Region r, int i, std::vector<Prim>& o, int lod) {
   addSideHouses(o, i, z0, s);
   addRegionExtras(o, r, i, z0, lod == 0);
   if (isRoofChunk(i)) addRoofWalk(o, i, s);
+  // Decorative street furniture stays outside the playable lanes.
+  if (lod == 0) {
+    for (float side : {-1.0f, 1.0f}) {
+      for (int k = 0; k < 4; ++k) {
+        const float z = z0 + 2.0f + k * 6.0f;
+        o.push_back({{side * 4.75f, 0.07f, z}, {0.18f, 0.07f, 2.7f}, s.wall});
+      }
+      if (r == Region::Harran) {
+        // Layered, tapering silhouettes evoke traditional beehive roofs.
+        for (int k = 0; k < 2; ++k) {
+          const float z = z0 + 7.0f + k * 13.0f;
+          for (int layer = 0; layer < 7; ++layer) {
+            const float radius = 1.65f - layer * 0.21f;
+            o.push_back({{side * 9.0f, 2.1f + layer * 0.38f, z},
+                         {radius, 0.20f, radius}, Material::Adobe});
+          }
+          o.push_back({{side * 9.0f, 1.0f, z}, {1.65f, 1.0f, 1.65f}, Material::Adobe});
+        }
+      }
+      if (r == Region::Carsi || r == Region::Bakircilar || r == Region::GumrukHani) {
+        for (int k = 0; k < 2; ++k) {
+          const float z = z0 + 5.0f + k * 12.0f;
+          o.push_back({{side * 4.55f, 0.65f, z}, {0.32f, 0.08f, 0.75f}, Material::Wood});
+          for (int j = 0; j < 3; ++j) {
+            const float zz = z + (j - 1) * 0.42f;
+            o.push_back({{side * 4.55f, 0.82f, zz}, {0.18f, 0.10f, 0.18f}, Material::Copper});
+          }
+          o.push_back({{side * 5.0f, 1.45f, z}, {0.05f, 0.7f, 0.65f}, Material::Cloth});
+        }
+      }
+    }
+  }
 }
 
 }  // namespace
