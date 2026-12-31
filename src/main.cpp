@@ -76,6 +76,33 @@ PbrSurface glbSurface(const ModelData& m, int idx) {
   return {mi.metallic, mi.roughness, false};
 }
 
+// Low-poly foliage clusters with smooth vertex normals, not rectangular leaves.
+void drawTree(Renderer& r, float x, float z, float phase) {
+  r.setSurface(pbrOf(Material::Wood));
+  r.box({x, 1.45f, z}, {0.15f, 1.45f, 0.15f}, {0.36f, 0.23f, 0.12f});
+  r.setSurface(pbrOf(Material::Ground));
+  for (int cluster = 0; cluster < 4; ++cluster) {
+    const float a = phase + cluster * 2.4f;
+    const Vec3 center{x + 0.65f * std::cos(a), 3.1f + 0.35f * cluster, z + 0.65f * std::sin(a)};
+    const float radius = 1.05f - cluster * 0.09f;
+    const Color leaf{0.19f + 0.035f * cluster, 0.38f + 0.045f * cluster, 0.12f};
+    for (int ring = 0; ring < 5; ++ring) {
+      for (int k = 0; k < 8; ++k) {
+        Vec3 p[4], n[4];
+        for (int j = 0; j < 4; ++j) {
+          const float lat = -1.5707963f + (ring + (j >= 2 ? 1 : 0)) * 3.1415926f / 5.0f;
+          const float lon = (k + (j == 1 || j == 2 ? 1 : 0)) * 6.2831853f / 8.0f;
+          n[j] = {std::cos(lat)*std::cos(lon), std::sin(lat), std::cos(lat)*std::sin(lon)};
+          p[j] = {center.x + radius*n[j].x, center.y + radius*n[j].y, center.z + radius*n[j].z};
+        }
+        const Vec3 p1[3]={p[0],p[1],p[2]}, n1[3]={n[0],n[1],n[2]};
+        const Vec3 p2[3]={p[0],p[2],p[3]}, n2[3]={n[0],n[2],n[3]};
+        r.tri(p1,n1,leaf); r.tri(p2,n2,leaf);
+      }
+    }
+  }
+}
+
 void drawWorld(Renderer& r, float z, float t, std::vector<Prim>& scratch, const QualityPreset& q) {
   scratch.clear();
   const int c = chunkAt(z);
@@ -83,6 +110,11 @@ void drawWorld(Renderer& r, float z, float t, std::vector<Prim>& scratch, const 
     const int lod = (i > c + q.lodFrom || i < c) ? 1 : 0;
     buildChunk(i, scratch, lod);
     if (lod != 0) continue;
+    if (regionOf(i) == Region::Balikligol || regionOf(i) == Region::Halfeti) {
+      const float tz = i * kChunkLen + 8.0f;
+      drawTree(r, 4.85f, tz, static_cast<float>(i));
+      if (i % 2 == 0) drawTree(r, -4.85f, tz + 10.0f, static_cast<float>(i) + 1.0f);
+    }
     if (q.fish) {
       buildPoolFish(i, t, scratch);
       buildPoolFishTails(i, t, scratch);
