@@ -106,7 +106,11 @@ int main() {
     bool pause = false;
     for (const auto& q : r) {
       CHECK(q.x >= 0 && q.y >= 0 && q.x + q.w <= 540.0f + 1e-3f && q.y + q.h <= 960.0f + 1e-3f);
-      if (q.button == ButtonId::Pause) pause = true;
+      if (q.kind == HudKind::Button) CHECK(q.w >= 48.0f && q.h >= 48.0f);
+      if (q.button == ButtonId::Pause) {
+        pause = true;
+        CHECK(std::fabs(q.w - 48.0f) < 1e-4f && std::fabs(q.h - 48.0f) < 1e-4f);
+      }
     }
     CHECK(pause);
     // Skor çubuğu oransal doldurulur
