@@ -9,11 +9,11 @@ float clamp01(float x) { return std::clamp(x, 0.0f, 1.0f); }
 }  // namespace
 
 Light defaultLight() {
-  // Gün batımı: sıcak güneş, sıcak-soğuk gölge ortamı (Balıklıgöl sahnesiyle uyumlu)
+  // Daylight: warm direct sun and cool skylight.
   Light L;
   L.dir = normalize(Vec3{0.45f, 1.0f, 0.25f});
-  L.sun = {1.00f, 0.86f, 0.66f};
-  L.ambient = {0.36f, 0.32f, 0.30f};
+  L.sun = {1.00f, 0.96f, 0.86f};
+  L.ambient = {0.39f, 0.43f, 0.49f};
   return L;
 }
 
@@ -108,6 +108,13 @@ Color shadePbr(const PbrSurface& s, Color albedo, Vec3 n, Vec3 v, const Light& L
   c.r += ambR;
   c.g += ambG;
   c.b += ambB;
+
+  // Approximate roughness-dependent environment reflection for metallic surfaces.
+  // Prevent gold and copper from appearing black outside the direct highlight.
+  const float ibl = metal * (0.12f + 0.18f * (1.0f - clamp01(s.roughness)));
+  c.r += albedo.r * ibl * ao * (0.5f + 0.5f * env.r);
+  c.g += albedo.g * ibl * ao * (0.5f + 0.5f * env.g);
+  c.b += albedo.b * ibl * ao * (0.5f + 0.5f * env.b);
 
   // Su: gökyüzü yansıması (Fresnel); env sıfırsa etkisiz
   if (s.water) {
