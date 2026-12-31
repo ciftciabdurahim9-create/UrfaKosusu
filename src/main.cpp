@@ -500,7 +500,21 @@ int main(int, char**) {
           flow.go(Screen::Paused);
           return;
         }
-        if (tap) return;
+        if (tap) {
+          const float radius = W * 0.075f;
+          const float cy = H - radius - 18.0f;
+          const float centers[4] = {W*0.12f,W*0.30f,W*0.70f,W*0.88f};
+          for (int i = 0; i < 4; ++i) {
+            const float ax = x-centers[i], ay = y-cy;
+            if (ax*ax+ay*ay > radius*radius) continue;
+            if (i==0) game.onMoveLeft();
+            else if (i==1) game.onMoveRight();
+            else if (i==2) game.onJump();
+            else game.onSlide();
+            break;
+          }
+          return;
+        }
         game.onSwipe(dx, dy);
         return;
       }
@@ -741,6 +755,32 @@ int main(int, char**) {
       for (const HudText& t : layoutHudText(hs, W, H)) {
         const bool titleLine = t.scale >= 4.0f;
         drawText(renderer, t.str(), t.x, t.y, t.scale, titleLine ? kGold : kCream);
+      }
+      if (now2 == Screen::Playing) {
+        const float radius = W * 0.075f;
+        const float cy = H - radius - 18.0f;
+        const float centers[4] = {W*0.12f,W*0.30f,W*0.70f,W*0.88f};
+        const Vec3 normals[3] = {{0,0,1},{0,0,1},{0,0,1}};
+        for (int i=0; i<4; ++i) {
+          const float cx=centers[i];
+          for (int ring=0; ring<2; ++ring) {
+            const float rad=radius-ring*2.0f;
+            const float depth=0.60f+ring*0.10f;
+            for (int k=0; k<32; ++k) {
+              const float a=k*6.2831853f/32.0f, b=(k+1)*6.2831853f/32.0f;
+              const Vec3 p[3]={{cx,cy,depth},{cx+rad*std::cos(a),cy+rad*std::sin(a),depth},
+                {cx+rad*std::cos(b),cy+rad*std::sin(b),depth}};
+              renderer.tri(p,normals,ring==0?kGold:kPanel);
+            }
+          }
+          const float d=radius*0.38f;
+          const float dx=i==0?-1.0f:i==1?1.0f:0.0f;
+          const float dy=i==2?-1.0f:i==3?1.0f:0.0f;
+          const Vec3 arrow[3]={{cx+dx*d,cy+dy*d,0.85f},
+            {cx-dx*d-dy*d,cy-dy*d+dx*d,0.85f},
+            {cx-dx*d+dy*d,cy-dy*d-dx*d,0.85f}};
+          renderer.tri(arrow,normals,kCream);
+        }
       }
       if (banner.visible()) {
         const float a = banner.alpha();
