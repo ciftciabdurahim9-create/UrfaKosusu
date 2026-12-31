@@ -19,7 +19,7 @@ import bpy
 argv = sys.argv
 out_path = argv[argv.index("--") + 1] if "--" in argv else "runner.glb"
 
-ACTIONS = ["idle", "run", "jump", "slide", "swim"]
+ACTIONS = ["idle", "run", "jump", "slide", "swim", "hit", "fall"]
 
 # Yalnızca Armature ve bağlı mesh'leri seç
 bpy.ops.object.select_all(action="DESELECT")
@@ -37,7 +37,10 @@ bpy.context.view_layer.objects.active = arm
 arm.animation_data_create()
 missing = [a for a in ACTIONS if a not in bpy.data.actions]
 if missing:
-    print("UYARI: eksik eylemler:", missing)
+    print("UYARI: eksik runtime animasyonlari:", missing)
+    print("Bu klipler oyunda yedek poz/animasyonla gosterilir; tam karakter icin yedi klibi de ekleyin.")
+else:
+    print("Runtime animasyonlari hazir:", ", ".join(ACTIONS))
 
 bpy.ops.export_scene.gltf(
     filepath=out_path,
