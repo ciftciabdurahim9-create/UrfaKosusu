@@ -312,7 +312,11 @@ bool loadGlb(const std::vector<uint8_t>& data, ModelData& out, std::string& err)
         mi.roughness = pbr->numOr("roughnessFactor", 1.0);
         if (const json::Value* bt = pbr->find("baseColorTexture")) mi.baseTexture = bt->intOr("index", -1);
       }
-      if (const json::Value* nt = jm.find("normalTexture")) mi.normalTexture = nt->intOr("index", -1);
+      if (const json::Value* nt = jm.find("normalTexture")) {
+        mi.normalTexture = nt->intOr("index", -1);
+        mi.normalTexCoord = nt->intOr("texCoord", 0);
+        mi.normalScale = static_cast<float>(nt->numOr("scale", 1.0));
+      }
       out.materials.push_back(mi);
     }
   }
