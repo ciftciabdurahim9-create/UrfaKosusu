@@ -138,6 +138,7 @@ void GameLogic::update(float dt) {
   speed_ = std::min(kSpeedMax, speed_ + kSpeedGainPerSec * dt);
   const float mul = (boostTimer_ > 0.0f ? kBoostMul : 1.0f) * (1.0f - kWaterSlow * waterLevel_) *
                     (strokeTimer_ > 0.0f ? kStrokeMul : 1.0f) * speedMul_;
+  const float previousZ = z_;
   z_ += speed_ * mul * dt;
   boostTimer_ = std::max(0.0f, boostTimer_ - dt);
 
@@ -182,7 +183,7 @@ void GameLogic::update(float dt) {
   }
 
   spawnAhead();
-  collide();
+  collide(previousZ);
   cull();
 }
 
@@ -282,7 +283,10 @@ void GameLogic::spawnAhead() {
       else if (k == ZoneKind::Swim) spawnSwimPattern(z);
       else spawnRoofCoins(z);
     }
-    nextSpawnZ_ += randRange(kSpawnGapMin, kSpawnGapMax);
+    // Reserve time for two lane changes even with the fastest runner and boost.
+    const float maxTravelSpeed = kSpeedMax * kBoostMul * 1.5f;
+    const float safeGap = maxTravelSpeed * (2.0f * kLaneWidth / kLaneSwitchSpeed + 0.25f) + 2.0f * kHitZ;
+    nextSpawnZ_ += randRange(std::max(kSpawnGapMin, safeGap), std::max(kSpawnGapMax, safeGap + 8.0f));
   }
 }
 
@@ -338,17 +342,21 @@ void GameLogic::addCoinRow(int lane, float z) {
   for (int i = 0; i < 5; ++i) coins_.push_back({lane, z + static_cast<float>(i) * 2.0f, false});
 }
 
-void GameLogic::collide() {
+void GameLogic::collide(float previousZ) {
+  // Sweep the longitudinal interval so fast runners cannot skip hit bands.
+  const auto overlapsZ = [this, previousZ](float objectZ) {
+    return objectZ > previousZ - kHitZ && objectZ < z_ + kHitZ;
+  };
   for (auto& c : coins_) {
     if (c.taken) continue;
-    if (std::fabs(c.z - z_) < kHitZ && std::fabs(x_ - laneX(c.lane)) < kHitX) {
+    if (overlapsZ(c.z) && std::fabs(x_ - laneX(c.lane)) < kHitX) {
       c.taken = true;
       ++coinsCollected_;
     }
   }
   for (auto& b : boosts_) {
     if (b.taken) continue;
-    if (std::fabs(b.z - z_) < kHitZ && std::fabs(x_ - laneX(b.lane)) < kHitX) {
+    if (overlapsZ(b.z) && std::fabs(x_ - laneX(b.lane)) < kHitX) {
       b.taken = true;
       ++boostsCollected_;
       boostTimer_ = kBoostTime;
@@ -357,7 +365,7 @@ void GameLogic::collide() {
   const float sup = supportAt(z_);
   const float rel = (sup > kNoFloor * 0.5f) ? y_ - sup : y_;  // destekten yükseklik
   for (const auto& o : obstacles_) {
-    if (std::fabs(o.z - z_) >= kHitZ) continue;
+    if (!overlapsZ(o.z)) continue;
     if (std::fabs(x_ - laneX(o.lane)) >= kHitX) continue;
     bool hit = false;
     switch (o.kind) {
