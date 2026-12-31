@@ -259,6 +259,25 @@ void Renderer::beginFrame(Vec3 eye, Vec3 target, Color sky) {
       const Vec3 t0[3] = {p0,p1,p2}, t1[3] = {p0,p2,p3};
       tri(t0,n,c); tri(t1,n,c);
     }
+    // Soft cloud silhouettes built from feathered concentric elliptical patches.
+    for (int cloud = 0; cloud < 5; ++cloud) {
+      const float cx = -105.0f + cloud * 52.0f;
+      const float cy = 48.0f + 12.0f * std::sin(cloud * 2.3f);
+      for (int puff = 0; puff < 4; ++puff) {
+        const Vec3 c = center - forward * 2.0f + right * (cx + puff * 8.0f) +
+                       up * (cy + 3.0f * std::sin(puff * 2.0f));
+        const float rx = 13.0f + 3.0f * std::sin(puff * 1.7f);
+        const float ry = 5.0f + 2.0f * std::sin(puff * 1.3f);
+        const Vec3 n[3] = {{0,0,-1},{0,0,-1},{0,0,-1}};
+        for (int k = 0; k < 20; ++k) {
+          const float a = k * 6.2831853f / 20.0f;
+          const float b = (k+1) * 6.2831853f / 20.0f;
+          const Vec3 p[3] = {c, c + right*(rx*std::cos(a)) + up*(ry*std::sin(a)),
+                                 c + right*(rx*std::cos(b)) + up*(ry*std::sin(b))};
+          tri(p,n,Color{0.90f,0.94f,0.98f});
+        }
+      }
+    }
     // Use the ungraded overlay shader path without changing the world matrix.
     overlay_ = true;
     flush();
