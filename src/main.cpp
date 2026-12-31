@@ -101,26 +101,45 @@ PbrSurface glbSurface(const ModelData& m, int idx) {
 
 // Low-poly foliage clusters with smooth vertex normals, not rectangular leaves.
 void drawTree(Renderer& r, float x, float z, float phase) {
+  // Low-poly canopy: three overlapping ellipsoids replace the old
+  // 4 x (5 rings x 8 sectors) mesh. This cuts foliage triangles by ~70%.
   r.setSurface(pbrOf(Material::Wood));
   r.box({x, 1.45f, z}, {0.15f, 1.45f, 0.15f}, {0.36f, 0.23f, 0.12f});
   r.setSurface(pbrOf(Material::Ground));
-  for (int cluster = 0; cluster < 4; ++cluster) {
+
+  constexpr int sectors = 8;
+  constexpr int rings = 2;
+  for (int cluster = 0; cluster < 3; ++cluster) {
     const float a = phase + cluster * 2.4f;
-    const Vec3 center{x + 0.65f * std::cos(a), 3.1f + 0.35f * cluster, z + 0.65f * std::sin(a)};
-    const float radius = 1.05f - cluster * 0.09f;
-    const Color leaf{0.19f + 0.035f * cluster, 0.38f + 0.045f * cluster, 0.12f};
-    for (int ring = 0; ring < 5; ++ring) {
-      for (int k = 0; k < 8; ++k) {
+    const Vec3 center{x + 0.58f * std::cos(a),
+                      3.0f + 0.42f * cluster,
+                      z + 0.58f * std::sin(a)};
+    const float rx = 0.98f - cluster * 0.10f;
+    const float ry = 0.88f - cluster * 0.06f;
+    const float rz = 0.98f - cluster * 0.10f;
+    const Color leaf{0.18f + 0.04f * cluster,
+                     0.36f + 0.045f * cluster, 0.11f};
+    for (int ring = 0; ring < rings; ++ring) {
+      for (int k = 0; k < sectors; ++k) {
         Vec3 p[4], n[4];
         for (int j = 0; j < 4; ++j) {
-          const float lat = -1.5707963f + (ring + (j >= 2 ? 1 : 0)) * 3.1415926f / 5.0f;
-          const float lon = (k + (j == 1 || j == 2 ? 1 : 0)) * 6.2831853f / 8.0f;
-          n[j] = {std::cos(lat)*std::cos(lon), std::sin(lat), std::cos(lat)*std::sin(lon)};
-          p[j] = {center.x + radius*n[j].x, center.y + radius*n[j].y, center.z + radius*n[j].z};
+          const float v = static_cast<float>(ring + (j >= 2 ? 1 : 0)) / rings;
+          const float lat = -1.15f + v * 2.30f;
+          const float lon = (k + (j == 1 || j == 2 ? 1 : 0)) *
+                            6.2831853f / sectors;
+          const float cl = std::cos(lat);
+          n[j] = normalize(Vec3{cl * std::cos(lon), std::sin(lat),
+                                cl * std::sin(lon)});
+          p[j] = {center.x + rx * n[j].x,
+                  center.y + ry * n[j].y,
+                  center.z + rz * n[j].z};
         }
-        const Vec3 p1[3]={p[0],p[1],p[2]}, n1[3]={n[0],n[1],n[2]};
-        const Vec3 p2[3]={p[0],p[2],p[3]}, n2[3]={n[0],n[2],n[3]};
-        r.tri(p1,n1,leaf); r.tri(p2,n2,leaf);
+        const Vec3 p1[3] = {p[0], p[1], p[2]};
+        const Vec3 n1[3] = {n[0], n[1], n[2]};
+        const Vec3 p2[3] = {p[0], p[2], p[3]};
+        const Vec3 n2[3] = {n[0], n[2], n[3]};
+        r.tri(p1, n1, leaf);
+        r.tri(p2, n2, leaf);
       }
     }
   }
