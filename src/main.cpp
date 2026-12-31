@@ -406,8 +406,8 @@ void drawRect(Renderer& r, float x, float y, float w, float h, Color c) {
 
 const Color kCream{0.98f, 0.93f, 0.82f};
 const Color kGold{1.00f, 0.80f, 0.20f};
-const Color kPanel{0.10f, 0.15f, 0.20f};
-const Color kAccent{0.20f, 0.29f, 0.36f};
+const Color kPanel{0.085f, 0.135f, 0.155f};
+const Color kAccent{0.12f, 0.29f, 0.32f};
 const Color kDisabled{0.30f, 0.28f, 0.26f};
 
 // Görev adları (kimlik -> Türkçe metin)
@@ -420,10 +420,19 @@ const char* missionTitle(const std::string& id) {
 }
 
 void drawButton(Renderer& r, const ui::Button& b, Color panel, const char* tag) {
-  drawRect(r, b.x, b.y, b.w, b.h, b.enabled ? kGold : kDisabled);
-  drawRect(r, b.x + 2.0f, b.y + 2.0f, b.w - 4.0f, b.h - 4.0f, b.enabled ? panel : kDisabled);
-  drawTextCentered(r, b.label, b.x + b.w * 0.5f, b.y + b.h * 0.5f - 14.0f, 4.0f,
-                   b.enabled ? kCream : Color{0.6f, 0.58f, 0.56f});
+  const bool primary = b.id == ui::MenuId::Play;
+  const Color rim = !b.enabled ? kDisabled : (primary ? kGold : Color{0.32f, 0.58f, 0.56f});
+  const Color fill = !b.enabled ? kDisabled : (primary ? Color{0.40f, 0.13f, 0.08f} : panel);
+  drawRect(r, b.x, b.y, b.w, b.h, rim);
+  drawRect(r, b.x + 3.0f, b.y + 3.0f, b.w - 6.0f, b.h - 6.0f, fill);
+  drawRect(r, b.x + 9.0f, b.y + 10.0f, 5.0f, b.h - 20.0f,
+           b.enabled ? (primary ? kGold : Color{0.28f, 0.67f, 0.62f}) : kDisabled);
+
+  const float widthAtOne = std::max(1.0f, ui::textWidth(b.label, 1.0f));
+  const float labelScale = std::min(4.0f, std::max(1.0f, (b.w - 34.0f) / widthAtOne));
+  const float labelHeight = 7.0f * labelScale;
+  drawTextCentered(r, b.label, b.x + b.w * 0.5f, b.y + (b.h - labelHeight) * 0.5f,
+                   labelScale, b.enabled ? kCream : Color{0.72f, 0.69f, 0.65f});
   if (tag) drawText(r, tag, b.x + b.w - ui::textWidth(tag, 1.5f) - 8.0f, b.y + b.h - 12.0f, 1.5f, kGold);
 }
 
@@ -726,7 +735,7 @@ int main(int, char**) {
       renderer.beginFrame(camRig.eye, camRig.target, Color{0.48f, 0.72f, 0.94f});
       drawScene(renderer, game, elapsed, scratch, runner, skinScratch, preset, anim, dt);
     } else {
-      renderer.beginFrame(Vec3{0.0f, 0.0f, 0.0f}, Vec3{0.0f, 0.0f, 1.0f}, Color{0.36f, 0.20f, 0.12f});
+      renderer.beginFrame(Vec3{0.0f, 0.0f, 0.0f}, Vec3{0.0f, 0.0f, 1.0f}, Color{0.055f, 0.080f, 0.095f});
     }
     renderer.endFrame();
 
@@ -738,11 +747,29 @@ int main(int, char**) {
       drawTextCentered(renderer, ui::kSubtitle, W * 0.5f, H * 0.32f + 60.0f, 3.0f, kCream);
       drawTextCentered(renderer, "DOKUNUN", W * 0.5f, H * 0.7f, 2.5f, kCream);
     } else if (now2 == Screen::MainMenu) {
-      drawTextCentered(renderer, ui::kTitle, W * 0.5f, H * 0.12f, 6.0f, kGold);
-      drawTextCentered(renderer, ui::kSubtitle, W * 0.5f, H * 0.12f + 52.0f, 3.0f, kCream);
+      // Dark petroleum backdrop, framed regional title and a clear primary action.
+      drawRect(renderer, 0.0f, 0.0f, W, H, Color{0.055f, 0.080f, 0.095f});
+      drawRect(renderer, W * 0.06f, H * 0.055f, W * 0.88f, H * 0.215f, kPanel);
+      drawRect(renderer, W * 0.12f, H * 0.255f, W * 0.76f, 3.0f, kGold);
+
+      const float titleScale = std::min(5.0f, (W * 0.80f) /
+          std::max(1.0f, ui::textWidth(ui::kTitle, 1.0f)));
+      drawTextCentered(renderer, ui::kTitle, W * 0.5f, H * 0.105f, titleScale, kGold);
+      drawTextCentered(renderer, ui::kSubtitle, W * 0.5f, H * 0.105f + 52.0f, 3.0f, kCream);
+      const char* strapline = "SANLIURFA'NIN SOKAKLARINDA MACERA";
+      const float strapScale = std::min(1.55f, (W * 0.86f) /
+          std::max(1.0f, ui::textWidth(strapline, 1.0f)));
+      drawTextCentered(renderer, strapline, W * 0.5f, H * 0.225f, strapScale, kCream);
+
       for (const auto& b : menuButtons) drawButton(renderer, b, kAccent, b.enabled ? nullptr : "YAKINDA");
-      std::snprintf(title, sizeof(title), "REKOR %d", save.highScore);
-      drawTextCentered(renderer, title, W * 0.5f, H * 0.92f, 2.5f, kCream);
+
+      const char* controls = "SOL / SAG: SERIT  |  YUKARI: ZIPLA  |  ASAGI: KAY";
+      const float controlsScale = std::min(1.55f, (W * 0.92f) /
+          std::max(1.0f, ui::textWidth(controls, 1.0f)));
+      drawTextCentered(renderer, controls, W * 0.5f, H * 0.795f, controlsScale, kCream);
+
+      std::snprintf(title, sizeof(title), "ALTIN %d     REKOR %d", save.gold, save.highScore);
+      drawTextCentered(renderer, title, W * 0.5f, H * 0.90f, 2.3f, kGold);
     } else if (now2 == Screen::Missions) {
       drawTextCentered(renderer, "GÖREVLER", W * 0.5f, H * 0.12f, 4.5f, kGold);
       float y = H * 0.34f;
@@ -822,11 +849,15 @@ int main(int, char**) {
         else if (q.kind == HudKind::BarFill) drawRect(renderer, q.x, q.y, q.w, q.h, Color{0.90f, 0.60f, 0.20f});
         else if (q.kind == HudKind::Icon) drawRect(renderer, q.x, q.y, q.w, q.h, kGold);
         else if (q.kind == HudKind::Button) {
-          drawRect(renderer, q.x, q.y, q.w, q.h, kAccent);
+          const bool primary = q.button == ButtonId::Resume || (hs.dead && q.button == ButtonId::Restart);
+          drawRect(renderer, q.x, q.y, q.w, q.h, primary ? kGold : Color{0.32f, 0.58f, 0.56f});
+          drawRect(renderer, q.x + 2.0f, q.y + 2.0f, q.w - 4.0f, q.h - 4.0f,
+                   primary ? Color{0.40f, 0.13f, 0.08f} : kPanel);
           const char* label = q.button == ButtonId::Pause ? "II"
                               : q.button == ButtonId::Resume ? "DEVAM ET"
                               : q.button == ButtonId::Restart ? "YENİDEN BAŞLA" : "ANA MENÜ";
-          drawTextCentered(renderer, label, q.x + q.w * 0.5f, q.y + q.h * 0.5f - 14.0f, 3.0f, kCream);
+          drawTextCentered(renderer, label, q.x + q.w * 0.5f, q.y + q.h * 0.5f - 14.0f,
+                           3.0f, kCream);
         }
       }
       for (const HudText& t : layoutHudText(hs, W, H)) {
