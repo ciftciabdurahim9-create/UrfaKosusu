@@ -1,4 +1,5 @@
 #include "Menu.h"
+#include <algorithm>
 #include "../game/Catalog.h"
 #include <algorithm>
 
@@ -21,38 +22,25 @@ std::vector<Button> layoutMainMenu(float W, float H) {
   };
 
   std::vector<Button> out;
-  constexpr int count = static_cast<int>(sizeof(items) / sizeof(items[0]));
+  const float contentW = std::min(W * 0.86f, 460.0f);
+  const float left = (W - contentW) * 0.5f;
+  const float top = H * 0.315f;
+  const float playH = std::max(64.0f, std::min(84.0f, H * 0.088f));
+  const float gap = 12.0f;
+  const float columnGap = 12.0f;
+  const float tileW = (contentW - columnGap) * 0.5f;
+  const float tileH = std::max(52.0f, std::min(74.0f, H * 0.078f));
 
-  // Landscape/tablet/desktop: two balanced columns; keep the final item centered.
-  if (W >= H * 0.95f) {
-    const float bw = std::min(W * 0.40f, 460.0f);
-    const float bh = std::min(58.0f, std::max(42.0f, H * 0.095f));
-    const float colGap = std::min(28.0f, W * 0.035f);
-    const float rowGap = std::min(18.0f, H * 0.025f);
-    const float totalW = bw * 2.0f + colGap;
-    const float x0 = (W - totalW) * 0.5f;
-    const float y0 = H * 0.34f;
-
-    for (int i = 0; i < count; ++i) {
-      const int row = i / 2;
-      const int col = i % 2;
-      const float x = (i == count - 1) ? (W - bw) * 0.5f : x0 + col * (bw + colGap);
-      const float y = y0 + row * (bh + rowGap);
-      out.push_back({x, y, bw, bh, items[i].id, items[i].enabled, items[i].label});
-    }
-    return out;
-  }
-
-  // Portrait phones: preserve one-column reading order and adapt button height
-  // to short screens so the final row stays above the record footer.
-  const float bw = W * 0.76f;
-  const float gap = std::min(14.0f, std::max(6.0f, H * 0.015f));
-  const float available = H * 0.54f - gap * (count - 1);
-  const float bh = std::min(56.0f, std::max(24.0f, available / count));
-  float y = H * 0.34f;
-  for (const Item& it : items) {
-    out.push_back({(W - bw) * 0.5f, y, bw, bh, it.id, it.enabled, it.label});
-    y += bh + gap;
+  // Primary action gets the full width; secondary destinations use a balanced 2-column grid.
+  out.push_back({left, top, contentW, playH, items[0].id, items[0].enabled, items[0].label});
+  const float gridTop = top + playH + gap;
+  for (int i = 1; i < 7; ++i) {
+    const int gridIndex = i - 1;
+    const int row = gridIndex / 2;
+    const int column = gridIndex % 2;
+    const float x = left + column * (tileW + columnGap);
+    const float y = gridTop + row * (tileH + gap);
+    out.push_back({x, y, tileW, tileH, items[i].id, items[i].enabled, items[i].label});
   }
   return out;
 }
