@@ -33,6 +33,29 @@ void buildBalikligolChunk(int i, std::vector<Prim>& o, int lod) {
   for (float s : {-1.0f, 1.0f})
     o.push_back({{s * kWallX, 2.2f, zc}, {0.6f, 2.2f, hl}, Material::Stone});
 
+  // Staggered limestone paving joints, kept below the collision surface.
+  if (lod == 0) {
+    for (int row = 0; row < 24; ++row) {
+      const float z = z0 + (row + 0.5f) * kChunkLen / 24.0f;
+      o.push_back({{0.0f, 0.004f, z}, {4.15f, 0.004f, 0.012f}, Material::StoneDark});
+      for (int col = -4; col <= 4; ++col) {
+        const float x = col * 0.88f + (row % 2 ? 0.44f : 0.0f);
+        o.push_back({{x, 0.004f, z + kChunkLen / 48.0f}, {0.012f, 0.004f, kChunkLen / 48.0f}, Material::StoneDark});
+      }
+    }
+  }
+  // Distant minaret silhouettes behind the street facade.
+  if (i % 4 == 0) {
+    const float x = 10.5f;
+    const float z = z0 + 12.0f;
+    o.push_back({{x, 4.5f, z}, {0.48f, 4.5f, 0.48f}, Material::Stone});
+    o.push_back({{x, 7.1f, z}, {0.75f, 0.18f, 0.75f}, Material::StoneDark});
+    for (int k = 0; k < 5; ++k) {
+      const float w = 0.45f - k * 0.075f;
+      o.push_back({{x, 9.2f + k * 0.32f, z}, {w, 0.17f, w}, Material::Stone});
+    }
+  }
+
   // Kemerli geçit: üç parçada bir
   if (i % 3 == 0) {
     for (float s : {-1.0f, 1.0f})
