@@ -13,7 +13,7 @@ HudRect rect(float x, float y, float w, float h, HudKind k, ButtonId b = ButtonI
 std::vector<HudRect> layoutHud(const HudState& s, float W, float H) {
   std::vector<HudRect> r;
   // Üst şerit: skor ve altın çubukları, sağda duraklat düğmesi
-  r.push_back(rect(8, 8, W - 16, 44, HudKind::Panel));
+  r.push_back(rect(8, 8, W - 16, 56, HudKind::Panel));
   r.push_back(rect(16, 40, W * 0.4f, 8, HudKind::BarBg));
   r.push_back(rect(16, 40, W * 0.4f * std::clamp(s.score / 1000.0f, 0.0f, 1.0f), 8,
                    HudKind::BarFill, ButtonId::None, std::clamp(s.score / 1000.0f, 0.0f, 1.0f)));
@@ -23,7 +23,7 @@ std::vector<HudRect> layoutHud(const HudState& s, float W, float H) {
   const int isotIcons = std::min(s.isot, 5);
   for (int i = 0; i < isotIcons; ++i)
     r.push_back(rect(16 + W * 0.45f + static_cast<float>(i) * 10.0f, 28, 7, 7, HudKind::Icon));
-  r.push_back(rect(W - 56, 12, 44, 36, HudKind::Button, ButtonId::Pause));
+  r.push_back(rect(std::max(8.0f, W - 60.0f), 10, 48, 48, HudKind::Button, ButtonId::Pause));
 
   // Yüzme göstergesi (alt)
   if (s.swimming) {
