@@ -1,5 +1,6 @@
 #include "Menu.h"
 #include "../game/Catalog.h"
+#include <algorithm>
 
 namespace urfa::ui {
 
@@ -18,9 +19,37 @@ std::vector<Button> layoutMainMenu(float W, float H) {
       {MenuId::Settings, true, "AYARLAR"},
       {MenuId::Records, true, "REKORLAR"},
   };
+
   std::vector<Button> out;
-  const float bw = W * 0.7f, bh = 56.0f, gap = 14.0f;
-  float y = H * 0.38f;
+  constexpr int count = static_cast<int>(sizeof(items) / sizeof(items[0]));
+
+  // Landscape/tablet/desktop: two balanced columns; keep the final item centered.
+  if (W >= H * 0.95f) {
+    const float bw = std::min(W * 0.40f, 460.0f);
+    const float bh = std::min(58.0f, std::max(42.0f, H * 0.095f));
+    const float colGap = std::min(28.0f, W * 0.035f);
+    const float rowGap = std::min(18.0f, H * 0.025f);
+    const float totalW = bw * 2.0f + colGap;
+    const float x0 = (W - totalW) * 0.5f;
+    const float y0 = H * 0.34f;
+
+    for (int i = 0; i < count; ++i) {
+      const int row = i / 2;
+      const int col = i % 2;
+      const float x = (i == count - 1) ? (W - bw) * 0.5f : x0 + col * (bw + colGap);
+      const float y = y0 + row * (bh + rowGap);
+      out.push_back({x, y, bw, bh, items[i].id, items[i].enabled, items[i].label});
+    }
+    return out;
+  }
+
+  // Portrait phones: preserve one-column reading order and adapt button height
+  // to short screens so the final row stays above the record footer.
+  const float bw = W * 0.76f;
+  const float gap = std::min(14.0f, std::max(6.0f, H * 0.015f));
+  const float available = H * 0.54f - gap * (count - 1);
+  const float bh = std::min(56.0f, std::max(30.0f, available / count));
+  float y = H * 0.34f;
   for (const Item& it : items) {
     out.push_back({(W - bw) * 0.5f, y, bw, bh, it.id, it.enabled, it.label});
     y += bh + gap;
