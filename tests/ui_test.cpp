@@ -60,6 +60,23 @@ int main() {
       CHECK(x.x >= 0 && x.x + x.w <= 540.0f);
       CHECK(x.y >= 0 && x.y + x.h <= 960.0f);
     }
+    // Primary play action is emphasized; the six secondary actions form a non-overlapping grid.
+    CHECK(b[0].h > b[1].h);
+    CHECK(b[1].x < b[2].x && b[3].x < b[4].x && b[5].x < b[6].x);
+    for (size_t i = 0; i < b.size(); ++i) {
+      CHECK(b[i].w >= 48.0f && b[i].h >= 48.0f);
+      for (size_t j = i + 1; j < b.size(); ++j) {
+        const bool separated = b[i].x + b[i].w <= b[j].x || b[j].x + b[j].w <= b[i].x ||
+                               b[i].y + b[i].h <= b[j].y || b[j].y + b[j].h <= b[i].y;
+        CHECK(separated);
+      }
+    }
+    const auto compact = layoutMainMenu(360.0f, 740.0f);
+    for (const auto& x : compact) {
+      CHECK(x.x >= 0 && x.x + x.w <= 360.0f + 1e-3f);
+      CHECK(x.y >= 0 && x.y + x.h <= 740.0f + 1e-3f);
+      CHECK(x.w >= 48.0f && x.h >= 48.0f);
+    }
     // Oyna düğmesine dokunma
     CHECK(hitMenu(b, b[0].x + 5, b[0].y + 5) == MenuId::Play);
     // Karakterler düğmesi artık çalışır
