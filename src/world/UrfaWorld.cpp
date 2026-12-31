@@ -30,8 +30,13 @@ void buildBalikligolChunk(int i, std::vector<Prim>& o, int lod) {
 
   // Sokak zemini ve yan duvarlar
   o.push_back({{0.0f, -0.3f, zc}, {kStreetHalf + 0.8f, 0.3f, hl}, Material::Pavement});
-  for (float s : {-1.0f, 1.0f})
-    o.push_back({{s * kWallX, 2.2f, zc}, {0.6f, 2.2f, hl}, Material::Stone});
+  const bool poolSideOpen = i % 2 == 1;
+  for (float s : {-1.0f, 1.0f}) {
+    const bool open = poolSideOpen && s * kPoolX > 0.0f;
+    const float h = open ? 0.42f : 2.2f;
+    o.push_back({{s * kWallX, h, zc}, {0.6f, h, hl}, Material::Stone});
+    if (open) o.push_back({{s*kWallX, 0.88f, zc}, {0.72f,0.08f,hl}, Material::Stone});
+  }
 
   // Staggered limestone paving joints, kept below the collision surface.
   if (lod == 0) {
@@ -73,6 +78,7 @@ void buildBalikligolChunk(int i, std::vector<Prim>& o, int lod) {
   for (int s = 0; s < 2; ++s) {
     const float zs = z0 + 5.0f + static_cast<float>(s) * 10.0f + frand(i, 11u + s) * 1.5f;
     for (float side : {-1.0f, 1.0f}) {
+      if (poolSideOpen && side*kPoolX > 0.0f) continue;
       o.push_back({{side * 4.1f, 0.5f, zs}, {0.4f, 0.5f, 0.8f}, Material::Wood});
       o.push_back({{side * 4.0f, 2.15f, zs}, {0.95f, 0.06f, 1.15f}, Material::Awning});
       if (lod == 0)
@@ -82,6 +88,7 @@ void buildBalikligolChunk(int i, std::vector<Prim>& o, int lod) {
 
   if (lod == 0) {
     for (float side : {-1.0f, 1.0f}) {
+      if (poolSideOpen && side*kPoolX > 0.0f) continue;
       for (int k = 0; k < 4; ++k) {
         const float z = z0 + 3.0f + k * 6.0f;
         o.push_back({{side * 5.06f, 2.1f, z}, {0.07f, 2.1f, 0.20f}, Material::StoneDark});
@@ -105,9 +112,14 @@ void buildBalikligolChunk(int i, std::vector<Prim>& o, int lod) {
       o.push_back({{kPoolX + s * 3.3f, 0.1f, zc}, {0.3f, 0.25f, hl - 1.0f}, Material::Stone});
     for (float s : {-1.0f, 1.0f})
       o.push_back({{kPoolX, 0.1f, zc + s * (hl - 1.0f)}, {3.0f, 0.25f, 0.3f}, Material::Stone});
-    for (int k = 0; k < 3 && lod == 0; ++k)
-      o.push_back({{kPoolX, 1.2f, z0 + 4.0f + static_cast<float>(k) * 8.0f},
-                   {0.3f, 1.2f, 0.3f}, Material::Stone});
+    // Colonnade behind the water, leaving the pool itself unobstructed.
+    const float farX = kPoolX + std::copysign(3.9f,kPoolX);
+    for (int k=0;k<6;++k) {
+      const float z=z0+(k+0.5f)*kChunkLen/6.0f;
+      o.push_back({{farX,1.7f,z},{0.24f,1.7f,0.24f},Material::Stone});
+      o.push_back({{farX,3.35f,z},{0.38f,0.16f,0.38f},Material::Stone});
+    }
+    o.push_back({{farX,3.65f,zc},{0.45f,0.18f,hl},Material::Stone});
   }
 }
 
@@ -391,7 +403,7 @@ void buildPoolWaves(int i, float t, std::vector<Prim>& o) {
     const float x = kPoolX - 2.25f + static_cast<float>(ix) * 1.5f;
     for (int iz = 0; iz < 6; ++iz) {
       const float z = zc - 10.0f + static_cast<float>(iz) * 4.0f;
-      o.push_back({{x, -0.2f + poolWaveHeight(x, z, t), z}, {0.7f, 0.03f, 2.0f}, Material::Water});
+      o.push_back({{x, -0.2f + poolWaveHeight(x, z, t), z}, {0.74f, 0.012f, 1.95f}, Material::Water});
     }
   }
 }
