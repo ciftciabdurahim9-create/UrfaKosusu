@@ -112,9 +112,10 @@ Color shadePbr(const PbrSurface& s, Color albedo, Vec3 n, Vec3 v, const Light& L
   // Su: gökyüzü yansıması (Fresnel); env sıfırsa etkisiz
   if (s.water) {
     const float F = fresnelSchlick(ndv, 0.02f);
-    c.r += env.r * F;
-    c.g += env.g * F;
-    c.b += env.b * F;
+    const float reflection = 0.85f * F;
+    c.r = c.r * (1.0f - reflection) + env.r * reflection;
+    c.g = c.g * (1.0f - reflection) + env.g * reflection;
+    c.b = c.b * (1.0f - reflection) + env.b * reflection;
   }
   c.r = clamp01(c.r);
   c.g = clamp01(c.g);
