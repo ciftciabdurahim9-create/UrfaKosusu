@@ -34,14 +34,27 @@ constexpr const char* kRunnerPath = "models/runner.glb";  // assets/ köküne g�
 struct Runner {
   ModelData model;
   bool ok = false;
-  int clipRun = -1, clipJump = -1, clipSlide = -1, clipIdle = -1, clipSwim = -1;
+  bool fallback = false;
+  int clipRun = -1, clipJump = -1, clipSlide = -1, clipIdle = -1, clipSwim = -1, clipHit = -1, clipFall = -1;
+  int lastClip = -999, variant = 0;
+  float clipTime = 0.0f, blendTime = 0.0f, lastZ = -1.0f, deathAge = 0.0f;
+  Pose lastPose = Pose::Idle;
+  std::vector<SkinnedTri> previous, displayed;
+  std::vector<Mat4> globals;
+  void resetAnimation() {
+    lastClip=-999;lastPose=Pose::Idle;lastZ=-1.0f;deathAge=0.0f;
+    clipTime=blendTime=0.0f;previous.clear();displayed.clear();
+  }
 };
 
 void loadRunner(Runner& r) {
   std::vector<uint8_t> bytes;
-  if (!readAssetFile(kRunnerPath, bytes)) return;  // dosya yoksa yedek kullanılır
   std::string err;
-  r.ok = loadGlb(bytes, r.model, err);
+  if (readAssetFile(kRunnerPath, bytes)) r.ok=loadGlb(bytes,r.model,err);
+  if (!r.ok) {
+    r.fallback=true;
+    if (readAssetFile("models/runner_fallback.glb",bytes)) r.ok=loadGlb(bytes,r.model,err);
+  }
   if (!r.ok) {
     std::fprintf(stderr, "runner.glb yuklenemedi, yedek kullaniliyor: %s\n", err.c_str());
     return;
@@ -51,6 +64,8 @@ void loadRunner(Runner& r) {
   r.clipSlide = findClip(r.model, "slide");
   r.clipIdle = findClip(r.model, "idle");
   r.clipSwim = findClip(r.model, "swim");
+  r.clipHit = findClip(r.model, "hit");
+  r.clipFall = findClip(r.model, "fall");
 }
 
 int clipFor(const Runner& r, Pose p) {
@@ -60,15 +75,21 @@ int clipFor(const Runner& r, Pose p) {
     case Pose::Jump: return r.clipJump;
     case Pose::Slide: return r.clipSlide;
     case Pose::Swim: return r.clipSwim;
+    case Pose::Hit: return r.clipHit;
+    case Pose::Fall: return r.clipFall;
   }
   return -1;
 }
 
 // PBR yaklaşımı: metalik yüzeyler daha koyu; doku ve normal map henüz çözülmüyor.
-Color materialColor(const ModelData& m, int idx) {
+Color materialColor(const ModelData& m, int idx, int variant = 0) {
   if (idx < 0 || idx >= static_cast<int>(m.materials.size())) return {0.8f, 0.8f, 0.8f};
   const MaterialInfo& mi = m.materials[idx];
-  return {mi.base[0], mi.base[1], mi.base[2]};  // metalik/pürüzlülük PBR'da uygulanır
+  if (variant != 0 && mi.name=="Embroidered vest")
+    return variant==1 ? Color{0.055f,0.22f,0.25f} : Color{0.28f,0.10f,0.055f};
+  if (variant != 0 && mi.name=="Crimson sash")
+    return variant==1 ? Color{0.10f,0.43f,0.39f} : Color{0.61f,0.36f,0.065f};
+  return {mi.base[0], mi.base[1], mi.base[2]};
 }
 
 // GLB materyalinin PBR yüzey parametreleri (metalik ve pürüzlülük).
@@ -159,11 +180,57 @@ void drawWorld(Renderer& r, float z, float t, std::vector<Prim>& scratch, const 
   }
 }
 
-void drawPlayer(Renderer& r, const GameLogic& g, float t, const Runner& runner,
+void drawRunnerModel(Renderer& r, Runner& runner, std::vector<SkinnedTri>& skin,
+                     Pose pose, Vec3 location, float yaw, float dt, float speed) {
+  int clip=clipFor(runner,pose);
+  if(clip<0) clip=runner.clipRun>=0?runner.clipRun:runner.clipIdle;
+  const float dur=clip>=0?std::max(0.01f,runner.model.clips[clip].duration):1.0f;
+  if (clip!=runner.lastClip || pose!=runner.lastPose) {
+    runner.previous=runner.displayed;
+    runner.lastClip=clip;runner.lastPose=pose;
+    runner.clipTime=runner.blendTime=0.0f;
+  }
+  dt=std::clamp(dt,0.0f,0.1f);
+  const float rate=pose==Pose::Run?std::clamp(speed/12.0f,0.65f,1.8f):1.0f;
+  runner.clipTime+=dt*rate;
+  runner.blendTime+=dt;
+  const bool loop=pose==Pose::Run || pose==Pose::Idle || pose==Pose::Swim;
+  evaluateGlobals(runner.model,clip,loop?std::fmod(runner.clipTime,dur):std::min(runner.clipTime,dur),runner.globals);
+  skinModel(runner.model,runner.globals,skin);
+  // Ground the authored fallback only; imported user models retain their authored origin.
+  if(runner.fallback && !skin.empty() && pose!=Pose::Swim && pose!=Pose::Fall) {
+    float low=100.0f;
+    for(const auto& tr:skin) for(auto p:tr.p) low=std::min(low,p.y);
+    for(auto& tr:skin) for(auto& p:tr.p) p.y-=low;
+  }
+  float w=std::clamp(runner.blendTime/0.14f,0.0f,1.0f);
+  w=w*w*(3.0f-2.0f*w);
+  if(w<1.0f && runner.previous.size()==skin.size())
+    for(size_t i=0;i<skin.size();++i) for(int j=0;j<3;++j) {
+      skin[i].p[j]=runner.previous[i].p[j]*(1.0f-w)+skin[i].p[j]*w;
+      skin[i].n[j]=normalize(runner.previous[i].n[j]*(1.0f-w)+skin[i].n[j]*w);
+    }
+  runner.displayed=skin;
+  const float cs=std::cos(yaw),sn=std::sin(yaw);
+  auto rot=[&](Vec3 v){ return Vec3{cs*v.x+sn*v.z,v.y,-sn*v.x+cs*v.z}; };
+  for(const auto& st:skin) {
+    const Vec3 p[3]={rot(st.p[0])+location,rot(st.p[1])+location,rot(st.p[2])+location};
+    const Vec3 n[3]={rot(st.n[0]),rot(st.n[1]),rot(st.n[2])};
+    r.setSurface(glbSurface(runner.model,st.material));
+    r.tri(p,n,materialColor(runner.model,st.material,runner.variant));
+  }
+}
+
+void drawPlayer(Renderer& r, const GameLogic& g, float t, Runner& runner,
                 std::vector<SkinnedTri>& skin, CharacterAnimator& anim, float dt) {
   const float x = g.runnerX(), y = g.runnerY(), z = g.runnerZ();
   Pose pose = Pose::Run;
-  if (g.isDead()) pose = Pose::Idle;
+  if (z<runner.lastZ-0.1f) runner.resetAnimation();
+  runner.lastZ=z;
+  if (g.isDead()) {
+    runner.deathAge+=dt;
+    pose=g.airborne() || runner.deathAge>0.4f?Pose::Fall:Pose::Hit;
+  }
   else if (g.airborne()) pose = Pose::Jump;
   else if (g.inWater()) pose = Pose::Swim;
   else if (g.isSliding()) pose = Pose::Slide;
@@ -190,42 +257,7 @@ void drawPlayer(Renderer& r, const GameLogic& g, float t, const Runner& runner,
   }
 
   if (runner.ok) {
-    const int clip = clipFor(runner, pose);
-    const float dur = (clip >= 0 && runner.model.clips[clip].duration > 0.0f)
-                          ? runner.model.clips[clip].duration : 1.0f;
-    std::vector<Mat4> globals;
-    // Start action clips on entry and blend skinned vertices across pose changes.
-    static int lastClip = -999;
-    static float clipTime = 0.0f, blendTime = 0.0f, lastZ = -1.0f;
-    static std::vector<SkinnedTri> previous, displayed;
-    if (z < lastZ - 0.1f) { lastClip=-999; displayed.clear(); }
-    lastZ=z;
-    if (clip != lastClip) {
-      previous=displayed;
-      lastClip=clip;
-      clipTime=0.0f;
-      blendTime=0.0f;
-    }
-    clipTime += std::max(0.0f,dt);
-    blendTime += std::max(0.0f,dt);
-    const bool loop = pose==Pose::Run || pose==Pose::Idle || pose==Pose::Swim;
-    evaluateGlobals(runner.model, clip, loop?std::fmod(clipTime,dur):std::min(clipTime,dur), globals);
-    skinModel(runner.model, globals, skin);
-    float w=std::clamp(blendTime/0.14f,0.0f,1.0f);
-    w=w*w*(3.0f-2.0f*w);
-    if (w<1.0f && previous.size()==skin.size()) {
-      for(size_t i=0;i<skin.size();++i) for(int j=0;j<3;++j) {
-        skin[i].p[j]=previous[i].p[j]*(1.0f-w)+skin[i].p[j]*w;
-        skin[i].n[j]=normalize(previous[i].n[j]*(1.0f-w)+skin[i].n[j]*w);
-      }
-    }
-    displayed=skin;
-    const Vec3 off{x, y, z};  // GLB modeli kendi kökünü mutlak yükseklikte kullanır
-    for (const SkinnedTri& st : skin) {
-      const Vec3 p[3] = {st.p[0] + off, st.p[1] + off, st.p[2] + off};
-      r.setSurface(glbSurface(runner.model, st.material));
-      r.tri(p, st.n, materialColor(runner.model, st.material));
-    }
+    drawRunnerModel(r,runner,skin,pose,{x,y,z},0.0f,dt,g.travelSpeed());
     return;
   }
 
@@ -276,7 +308,7 @@ Material obstacleMaterial(ObstacleKind k, Region r) {
 }
 
 void drawScene(Renderer& r, const GameLogic& g, float t, std::vector<Prim>& scratch,
-               const Runner& runner, std::vector<SkinnedTri>& skin, const QualityPreset& q,
+               Runner& runner, std::vector<SkinnedTri>& skin, const QualityPreset& q,
                CharacterAnimator& anim, float dt) {
   const float z = g.runnerZ();
   r.setSurface(pbrOf(Material::Ground));
@@ -474,6 +506,8 @@ int main(int, char**) {
   auto savePathNow = [&]() { writeTextFile(savefile, serialize(save)); };
   auto startRun = [&]() {
     game.reset();
+    runner.resetAnimation();
+    anim=CharacterAnimator{};
     camRig = CameraRig{};
     const RunnerSpec& rs = selectedRunner(save);
     game.setRunnerModifiers(rs.speedMul, rs.coinMul);
@@ -675,6 +709,7 @@ int main(int, char**) {
         lastRegion = region;
       }
     }
+    runner.variant=save.selectedRunner;
     const QualityPreset preset = presetFor(save.quality);
     renderer.setDetail(preset.pbrDetail);
     menuButtons = ui::layoutMainMenu(W, H);
@@ -687,6 +722,7 @@ int main(int, char**) {
       CameraInput cin{game.runnerX(), game.runnerY(), game.runnerZ(), game.waterLevel(),
                       roofSurfaceAt(game.runnerZ()) / kRoofHeight};
       updateCamera(camRig, cin, dt);
+      camRig.eye.y=std::max(camRig.eye.y,roofSurfaceAt(camRig.eye.z)+1.1f);
       renderer.beginFrame(camRig.eye, camRig.target, Color{0.48f, 0.72f, 0.94f});
       drawScene(renderer, game, elapsed, scratch, runner, skinScratch, preset, anim, dt);
     } else {

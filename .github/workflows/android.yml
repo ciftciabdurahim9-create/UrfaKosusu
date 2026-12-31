@@ -27,6 +27,10 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # The vendored SDL sample wrapper is never used; Gradle 8.7 is provisioned below.
+      - name: Exclude unused SDL sample wrapper
+        run: rm -f third_party/SDL/android-project/gradle/wrapper/gradle-wrapper.jar
+
       - name: Gradle kur
         uses: gradle/actions/setup-gradle@v4
         with:

@@ -29,6 +29,7 @@ struct Mesh {
 
 // PBR metalik/pürüzlük parametreleri. Doku indeksleri -1 ise doku yok.
 struct MaterialInfo {
+  std::string name;
   float base[4] = {1.0f, 1.0f, 1.0f, 1.0f};
   float metallic = 1.0f;
   float roughness = 1.0f;
@@ -44,6 +45,8 @@ struct Node {
   float s[3] = {1.0f, 1.0f, 1.0f};
   int mesh = -1;
   int skin = -1;
+  bool hasMatrix = false;  // glTF "matrix" (column-major 4x4); varsa TRS yerine kullanılır
+  float mat[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
 };
 
 struct Skin {
@@ -55,6 +58,7 @@ struct Channel {
   int node = -1;
   int path = 0;   // 0 translation, 1 rotation, 2 scale
   int comps = 3;  // rotation için 4
+  bool step = false;  // interpolation "STEP" ise true; aksi halde LINEAR
   std::vector<float> times;
   std::vector<float> values;  // times.size() * comps
 };

@@ -13,6 +13,7 @@ constexpr float kHipX = 0.18f;
 constexpr float kShoulderX = 0.40f;
 constexpr float kTorso = 0.78f;
 constexpr float kStandPelvis = 1.1f;
+constexpr float kLandTime = 0.22f;
 
 // (yukarı, ileri) düzlemi: a=0 aşağı, a>0 ileri. Uzuv yönü bu konvansiyonla eşleşir.
 struct YZ {
@@ -44,21 +45,24 @@ PoseAngles poseAngles(Pose pose, float phase, float airY) {
         const float ts = phase + static_cast<float>(s) * kPi;
         A.thigh[s] = 0.6f * std::sin(ts);
         // Topuk geri kalkarken diz bükülür
-        const float bend = 0.7f * (0.5f - 0.5f * std::cos(ts));
+        const float swing = std::max(0.0f, std::cos(ts));  // bacak öne savrulurken diz katlanır
+        const float bend = 0.15f + 1.25f * swing * swing;
         A.shin[s] = A.thigh[s] - bend;
         // Kollar bacakların tersine salınır; dirsek öne bükülür
-        A.upper[s] = -0.5f * std::sin(ts);
-        A.fore[s] = A.upper[s] + 0.6f + 0.15f * std::sin(ts);
+        A.upper[s] = -0.85f * std::sin(ts);
+        A.fore[s] = A.upper[s] + 1.25f + 0.25f * std::sin(ts);
       }
-      A.lean = 0.1f;
-      A.pelvisY = kStandPelvis + 0.03f * std::fabs(std::sin(phase));
+      A.lean = 0.2f;
+      A.pelvisY = kStandPelvis + 0.08f * std::fabs(std::cos(phase));
       break;
     case Pose::Jump:
       for (int s = 0; s < 2; ++s) {
-        A.thigh[s] = 1.0f;
-        A.shin[s] = 0.3f;
-        A.upper[s] = 2.4f;
-        A.fore[s] = 2.6f;
+        // Öndeki bacak çekik, arkadaki uzanık; yükseldikçe toplanır
+        const float tuck = std::min(1.0f, std::max(0.0f, airY) * 0.6f);
+        A.thigh[s] = s == 0 ? 0.8f + 0.5f * tuck : -0.2f + 0.6f * tuck;
+        A.shin[s] = A.thigh[s] - (s == 0 ? 1.3f : 0.8f);
+        A.upper[s] = s == 0 ? 2.5f : 1.6f;
+        A.fore[s] = A.upper[s] + 0.4f;
       }
       A.lean = 0.05f;
       A.pelvisY = kStandPelvis + airY;
@@ -75,12 +79,34 @@ PoseAngles poseAngles(Pose pose, float phase, float airY) {
       A.lean = 1.4f;
       A.pelvisY = 0.55f + 0.03f * std::sin(phase);
       break;
+    case Pose::Hit:
+      // Darbe: gövde geriye savrulur, kollar yana açılır, diz hafif bükülür
+      for (int s = 0; s < 2; ++s) {
+        A.thigh[s] = 0.25f;
+        A.shin[s] = -0.55f;
+        A.upper[s] = -1.2f;
+        A.fore[s] = -0.4f;
+      }
+      A.lean = -0.45f;
+      A.pelvisY = kStandPelvis;  // ayaklar zemine basar
+      break;
+    case Pose::Fall:
+      // Düşüş: kollar yukarı, bacaklar savrulmuş ve gevşek; gövde geride
+      A.thigh[0] = 0.5f;  A.shin[0] = -0.9f;
+      A.thigh[1] = -0.3f; A.shin[1] = -0.4f;
+      for (int s = 0; s < 2; ++s) {
+        A.upper[s] = 2.4f;
+        A.fore[s] = 2.6f;
+      }
+      A.lean = -0.25f;
+      A.pelvisY = kStandPelvis + 0.5f;  // düşüşte havada: ayaklar zemin altına inmez
+      break;
     case Pose::Slide:
       for (int s = 0; s < 2; ++s) {
-        A.thigh[s] = 1.45f;
-        A.shin[s] = 1.45f;
-        A.upper[s] = 1.1f;
-        A.fore[s] = 1.0f;
+        A.thigh[s] = s == 0 ? 1.45f : 1.9f;  // bir bacak uzanır, diğeri bükülür
+        A.shin[s] = s == 0 ? 1.45f : 0.5f;
+        A.upper[s] = s == 0 ? 1.1f : -0.9f;  // arka el yere destek
+        A.fore[s] = s == 0 ? 1.0f : -0.5f;
       }
       A.lean = -0.9f;
       A.pelvisY = 0.25f;
@@ -201,12 +227,15 @@ std::vector<Part> buildCharacter(Pose pose, float phase, float airY) {
 
 void CharacterAnimator::setPose(Pose target) {
   if (target == to_) return;
+  if (to_ == Pose::Jump && target == Pose::Run) land_ = kLandTime;
+  if (target != Pose::Run) land_ = 0.0f;
   from_ = to_;
   to_ = target;
   t_ = 0.0f;
 }
 
 void CharacterAnimator::update(float dt) {
+  land_ = std::max(0.0f, land_ - dt);
   if (t_ < 1.0f) t_ = std::min(1.0f, t_ + dt / kBlendTime);
 }
 
@@ -218,7 +247,17 @@ float CharacterAnimator::blendWeight() const {
 std::vector<Part> CharacterAnimator::build(float phase, float airY) const {
   const PoseAngles a = poseAngles(from_, phase, airY);
   const PoseAngles b = poseAngles(to_, phase, airY);
-  return buildFromAngles(lerpAngles(a, b, blendWeight()));
+  PoseAngles r = lerpAngles(a, b, blendWeight());
+  if (land_ > 0.0f) {  // yere iniş: dizler kırılır, gövde alçalıp öne eğilir
+    const float k = std::sin(kPi * (1.0f - land_ / kLandTime));
+    r.pelvisY -= 0.22f * k;
+    r.lean += 0.18f * k;
+    for (int s = 0; s < 2; ++s) {
+      r.thigh[s] += 0.45f * k;
+      r.shin[s] -= 0.35f * k;
+    }
+  }
+  return buildFromAngles(r);
 }
 
 }  // namespace urfa

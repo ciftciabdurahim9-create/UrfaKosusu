@@ -120,6 +120,39 @@ int main() {
     CHECK(!an.blending());
   }
 
+  // Çarpışma (Hit) ve düşüş (Fall) pozları: sonlu, zemin altına inmez, ayrı parça seti
+  for (Pose p : {Pose::Hit, Pose::Fall}) {
+    const auto parts = buildCharacter(p, 0.0f, 0.0f);
+    CHECK(parts.size() == 27);
+    for (const auto& part : parts) {
+      CHECK(std::isfinite(part.center.y) && std::isfinite(part.pitch));
+      CHECK(part.half.x > 0 && part.half.y > 0 && part.half.z > 0);
+    }
+    // Ayakkabılar (parça 12 ve 15 ayakkabı) zeminin altına inmez
+    CHECK(parts[12].center.y - parts[12].half.y > -0.05f);
+    CHECK(parts[15].center.y - parts[15].half.y > -0.05f);
+  }
+  // Düşüşte kollar yukarıda (Fall), darbede gövde Idle'dan daha geride (Hit)
+  {
+    const PoseAngles fall = poseAngles(Pose::Fall, 0.0f, 0.0f);
+    const PoseAngles hit = poseAngles(Pose::Hit, 0.0f, 0.0f);
+    const PoseAngles idle = poseAngles(Pose::Idle, 0.0f, 0.0f);
+    CHECK(fall.upper[0] > 1.5f);
+    CHECK(hit.lean < idle.lean);
+    CHECK(fall.lean < idle.lean);
+  }
+  // Hit -> Fall geçişi yumuşak: karışım ortasında açılar sonlu ve iki uç arasında
+  {
+    CharacterAnimator an;
+    an.setPose(Pose::Hit);
+    an.update(1.0f);
+    an.setPose(Pose::Fall);
+    an.update(kBlendTime * 0.5f);
+    const auto mid = an.build(0.0f, 0.0f);
+    for (const auto& part : mid) CHECK(std::isfinite(part.center.y));
+    CHECK(an.blending());
+  }
+
   if (failures == 0) std::printf("OK: karakter testleri gecti\n");
   return failures == 0 ? 0 : 1;
 }
