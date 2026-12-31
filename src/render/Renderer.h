@@ -16,6 +16,7 @@ public:
   void ramp(Vec3 center, Vec3 half, float rise, Color color);
   void obox(Vec3 center, Vec3 half, float pitch, Color color);  // X ekseni döndürmeli
   void tri(const Vec3 p[3], const Vec3 n[3], Color color);  // skin'lenmiş üçgen
+  void rain(Vec3 center, float time, int count);  // hafif, deterministik yağmur parçacıkları
   void endFrame();
   // HUD katmanı: 3D sahneden sonra piksel koordinatlarında (0,0 sol üst) çizilir.
   void beginOverlay(int widthPx, int heightPx);
