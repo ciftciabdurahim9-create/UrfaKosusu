@@ -13,6 +13,8 @@ struct SkinVertex {
   float pos[3];
   float nrm[3];
   float uv[2];
+  float uv1[2];
+  float tangent[4];  // glTF TANGENT: xyz + handedness
   uint16_t joints[4];
   float weights[4];
 };
