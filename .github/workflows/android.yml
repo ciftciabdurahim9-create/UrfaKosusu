@@ -1,7 +1,7 @@
 name: Urfa Kosusu Android APK
 on:
   push:
-    branches: [main]
+    branches: [main, semi-realistic-v1]
   pull_request:
   workflow_dispatch:
 jobs:
