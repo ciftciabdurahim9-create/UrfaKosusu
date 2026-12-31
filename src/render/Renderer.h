@@ -13,6 +13,7 @@ public:
   void resize(int widthPx, int heightPx);
   void beginFrame(Vec3 eye, Vec3 target, Color sky);
   void box(Vec3 center, Vec3 half, Color color);
+  void ramp(Vec3 center, Vec3 half, float rise, Color color);
   void obox(Vec3 center, Vec3 half, float pitch, Color color);  // X ekseni döndürmeli
   void tri(const Vec3 p[3], const Vec3 n[3], Color color);  // skin'lenmiş üçgen
   void endFrame();

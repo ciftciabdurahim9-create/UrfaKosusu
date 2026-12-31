@@ -185,27 +185,29 @@ int main() {
     buildPoolFishTails(0, 2.0f, none);
     CHECK(none.empty());
   }
-  // Çatı: boşluklar çatı kümelerinde ve çatı geçidinde tutarlı (boşlukta kaplama yok)
-  {
-    CHECK(isRoofChunk(6) && !isRoofChunk(1) && !isRoofChunk(7) && !isRoofChunk(0));
-    const auto gaps = roofGapsOf(6);
-    CHECK(gaps.size() == 2);
-    std::vector<Prim> c;
-    buildChunk(6, c);
-    for (const auto& g : gaps) {
-      const float mid = 0.5f * (g.z0 + g.z1);
-      bool slabOver = false;
-      for (const auto& p : c)
-        if (p.half.x > 3.0f && p.half.y < 0.2f && std::fabs(p.center.y - (kRoofTop - 0.15f)) < 1e-4f &&
-            mid >= p.center.z - p.half.z && mid <= p.center.z + p.half.z)
-          slabOver = true;
-      CHECK(!slabOver);
+  // Every ramp/deck is traced at 10 cm intervals against physics in every region.
+  // Gap contains no walkable roof mesh, and LOD cannot remove support.
+  CHECK(isRoofChunk(6) && isRoofChunk(7) && isRoofChunk(8) && isRoofChunk(9));
+  CHECK(!isRoofChunk(5) && !isRoofChunk(10));
+  for(int i=0;i<108;++i) if(isRoofChunk(i)) {
+    for(int lod=0;lod<2;++lod) {
+      std::vector<Prim> c;
+      buildChunk(i,c,lod);
+      for(int n=1;n<240;++n) {
+        const float z=i*kChunkLen+n*0.1f+0.025f;
+        int deck=0;
+        for(const auto& p:c) {
+          if(p.half.x<3.5f || std::fabs(p.half.y-0.15f)>0.001f ||
+              std::fabs(p.center.x)>0.001f || z<p.center.z-p.half.z || z>=p.center.z+p.half.z) continue;
+          ++deck;
+          const float top=p.center.y+p.half.y+p.rise*(z-p.center.z)/(2*p.half.z);
+          CHECK(std::fabs(top-roofSurfaceAt(z))<0.001f);
+        }
+        CHECK(deck==(isRoofGapAt(z)?0:1));
+      }
     }
-    // Çatı geçidi yüzeyi yüksekliği doğru: en az bir yüzey kutusu üst kotu 4.5
-    bool deckTop = false;
-    for (const auto& p : c)
-      if (std::fabs(p.center.y + p.half.y - kRoofTop) < 1e-3f) deckTop = true;
-    CHECK(deckTop);
+    const float edge=(i+1)*kChunkLen;
+    CHECK(std::fabs(roofSurfaceAt(edge)-roofSurfaceAt(edge-0.001f))<0.002f);
   }
 
   if (failures == 0) std::printf("OK: dunya testleri gecti (en fazla %zu kutu/parca)\n", maxCount);

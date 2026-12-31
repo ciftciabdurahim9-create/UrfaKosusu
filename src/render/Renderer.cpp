@@ -46,6 +46,7 @@ GFX_FN(void, glViewport, GLint, GLint, GLsizei, GLsizei)
 GFX_FN(void, glClearColor, GLfloat, GLfloat, GLfloat, GLfloat)
 GFX_FN(void, glClear, GLbitfield)
 GFX_FN(void, glEnable, GLenum)
+GFX_FN(void, glDisable, GLenum)
 GFX_FN(void, glDrawArrays, GLenum, GLint, GLsizei)
 GFX_FN(void, glGenVertexArrays, GLsizei, GLuint*)
 GFX_FN(void, glBindVertexArray, GLuint)
@@ -84,7 +85,7 @@ bool loadGl() {
     std::fprintf(stderr, "GL fonksiyonu yuklenemedi: %s\n", #fn);            \
     return false;                                                             \
   }
-  GFX_LOAD(glViewport) GFX_LOAD(glClearColor) GFX_LOAD(glClear) GFX_LOAD(glEnable)
+  GFX_LOAD(glViewport) GFX_LOAD(glClearColor) GFX_LOAD(glClear) GFX_LOAD(glEnable) GFX_LOAD(glDisable)
   GFX_LOAD(glDrawArrays) GFX_LOAD(glGenVertexArrays) GFX_LOAD(glBindVertexArray)
   GFX_LOAD(glGenBuffers) GFX_LOAD(glBindBuffer) GFX_LOAD(glBufferData)
   GFX_LOAD(glEnableVertexAttribArray) GFX_LOAD(glVertexAttribPointer)
@@ -323,6 +324,24 @@ Color Renderer::shadeAt(Color albedo, Vec3 p, Vec3 n) const {
 
 void Renderer::box(Vec3 c, Vec3 h, Color col) { obox(c, h, 0.0f, col); }
 
+void Renderer::ramp(Vec3 c, Vec3 h, float rise, Color col) {
+  // Sloped prism: z endpoints stay exact, and its top matches roofSurfaceAt.
+  const Vec3 points[8] = {
+    {c.x-h.x,c.y-h.y-rise*0.5f,c.z-h.z}, {c.x+h.x,c.y-h.y-rise*0.5f,c.z-h.z},
+    {c.x+h.x,c.y-h.y+rise*0.5f,c.z+h.z}, {c.x-h.x,c.y-h.y+rise*0.5f,c.z+h.z},
+    {c.x-h.x,c.y+h.y-rise*0.5f,c.z-h.z}, {c.x+h.x,c.y+h.y-rise*0.5f,c.z-h.z},
+    {c.x+h.x,c.y+h.y+rise*0.5f,c.z+h.z}, {c.x-h.x,c.y+h.y+rise*0.5f,c.z+h.z}
+  };
+  const int faces[6][4] = {{0,1,2,3},{4,7,6,5},{0,4,5,1},{3,2,6,7},{0,3,7,4},{1,5,6,2}};
+  for (const auto& f : faces) {
+    const Vec3 n = normalize(cross(points[f[1]]-points[f[0]],points[f[2]]-points[f[0]]));
+    const Vec3 ns[3]={n,n,n};
+    const Vec3 a[3]={points[f[0]],points[f[1]],points[f[2]]};
+    const Vec3 b[3]={points[f[0]],points[f[2]],points[f[3]]};
+    tri(a,ns,col);tri(b,ns,col);
+  }
+}
+
 void Renderer::obox(Vec3 c, Vec3 h, float pitch, Color col) {
   const float hs[3] = {h.x, h.y, h.z};
   // Her yüz için iki üçgen; arka yüz eleme kapalı olduğundan sarım önemli değil.
@@ -361,11 +380,13 @@ void Renderer::beginOverlay(int widthPx, int heightPx) {
   overlay_ = true;
   lit_ = false;
   viewProj_ = orthographic(0.0f, static_cast<float>(widthPx), static_cast<float>(heightPx), 0.0f, -10.0f, 10.0f);
-  glClear(GL_DEPTH_BUFFER_BIT);  // HUD her zaman üstte
+  glClear(GL_DEPTH_BUFFER_BIT);
+  glDisable(GL_DEPTH_TEST);  // painter order: panels, buttons, text
 }
 
 void Renderer::endOverlay() {
   flush();
+  glEnable(GL_DEPTH_TEST);
   overlay_ = false;
   lit_ = true;
 }

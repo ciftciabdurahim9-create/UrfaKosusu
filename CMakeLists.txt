@@ -34,7 +34,10 @@ set(GAME_SOURCES
     src/render/Pbr.cpp
     src/render/Renderer.cpp)
 
+option(URFA_TEST_ONLY "Build portable tests without SDL3 or OpenGL" OFF)
+
 # ---- SDL3 ----------------------------------------------------------------
+if(NOT URFA_TEST_ONLY)
 if(ANDROID)
   # Android: SDL3 kaynağı third_party/SDL altında olmalı (bkz. README).
   if(NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/third_party/SDL/CMakeLists.txt)
@@ -91,6 +94,10 @@ else()
       VERBATIM)
   endif()
 
+endif() # Android / desktop
+endif() # NOT URFA_TEST_ONLY
+
+if(NOT ANDROID)
   # ---- Testler (SDL/GL gerektirmez) ----
   add_executable(urfa_logic_test tests/logic_test.cpp src/game/GameLogic.cpp src/world/UrfaWorld.cpp)
   add_executable(urfa_character_test tests/character_test.cpp src/game/Character.cpp)
@@ -106,7 +113,9 @@ else()
   add_executable(urfa_catalog_test tests/catalog_test.cpp src/game/Catalog.cpp src/game/SaveData.cpp src/game/GameLogic.cpp src/world/UrfaWorld.cpp src/platform/Storage.cpp)
   target_compile_definitions(urfa_glb_test PRIVATE
       URFA_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
+  add_executable(urfa_parkour_test tests/parkour_test.cpp src/game/GameLogic.cpp src/world/UrfaWorld.cpp)
   enable_testing()
+  add_test(NAME parkour COMMAND urfa_parkour_test)
   add_test(NAME logic COMMAND urfa_logic_test)
   add_test(NAME character COMMAND urfa_character_test)
   add_test(NAME world COMMAND urfa_world_test)

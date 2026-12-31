@@ -8,7 +8,8 @@ constexpr float kLaneWidth = 2.2f;
 constexpr float kSpeedStart = 12.0f;
 constexpr float kSpeedMax = 26.0f;
 constexpr float kSpeedGainPerSec = 0.35f;
-constexpr float kLaneSwitchSpeed = 14.0f;
+constexpr float kLaneOmega = 38.0f;      // critically damped lane movement
+constexpr float kLaneReactionTime = 0.60f; // two-lane movement + reaction margin
 constexpr float kJumpVelocity = 8.5f;
 constexpr float kGravity = 24.0f;
 constexpr float kHurdleHeight = 0.8f;
@@ -21,7 +22,7 @@ constexpr float kSpawnGapMax = 22.0f;
 constexpr float kCullBehind = 8.0f;
 constexpr float kFirstSpawnZ = 30.0f;
 constexpr float kSwipeMinPx = 40.0f;
-constexpr float kMaxDt = 0.05f;
+constexpr float kMaxFrameTime = 0.25f;
 constexpr float kSlideTime = 0.6f;
 constexpr float kBoostTime = 5.0f;
 constexpr float kBoostMul = 1.45f;
@@ -31,8 +32,6 @@ constexpr float kWaterSlow = 0.25f;    // yüzerken hız kaybı
 constexpr float kWaterSink = 0.5f;     // tam suda gövdenin batma miktarı
 constexpr float kStrokeTime = 0.4f;
 constexpr float kStrokeMul = 1.25f;
-constexpr float kClimbRate = 12.0f;    // zemin/çatı yüksekliğine yumuşak yaklaşma (birim/sn)
-constexpr float kLedge = 0.6f;         // çatı kenarından tutunma toleransı
 constexpr float kFallDeath = -6.0f;
 constexpr float kZoneCullBehind = 40.0f;
 constexpr int kCoinPoints = 5;
@@ -46,6 +45,8 @@ GameLogic::GameLogic(uint32_t seed) : seed_(seed ? seed : kDefaultSeed) { reset(
 
 void GameLogic::reset() {
   rng_ = seed_;
+  accumulator_ = 0.0;
+  vx_ = 0.0f;
   lane_ = 1;
   zonesChunk_ = 0;
   spawnRegion_ = Region::Balikligol;
@@ -74,7 +75,10 @@ void GameLogic::reset() {
 }
 
 void GameLogic::teleport(float z) {
-  z_ = z;
+  accumulator_ = 0.0;
+  zones_.clear(); gaps_.clear();
+  zonesChunk_ = std::max(0, chunkAt(z) - 2);
+  z_ = std::max(0.0f,z);
   ensureZones();  // destek hesabından önce bölgeler hazır olmalı
   zonesChunk_ = std::max(zonesChunk_, 0);
   obstacles_.clear();
@@ -90,6 +94,7 @@ void GameLogic::teleport(float z) {
   } else {
     onGround_ = false;
     vy_ = 0.0f;
+    y_ = roofSurfaceAt(z_);
   }
 }
 
@@ -112,23 +117,35 @@ void GameLogic::ensureZones() {
 }
 
 ZoneKind GameLogic::zoneAt(float z) const {
-  for (const auto& zn : zones_)
-    if (z >= zn.z0 && z < zn.z1) return zn.kind;
+  const int c = chunkAt(z);
+  if (isRoofChunk(c)) return ZoneKind::Roof;
+  if (c >= 0 && regionOf(c) == Region::Balikligol && c % 2 == 1) return ZoneKind::Swim;
   return ZoneKind::Ground;
 }
 
 float GameLogic::supportAt(float z) const {
-  if (zoneAt(z) != ZoneKind::Roof) return 0.0f;
-  for (const auto& g : gaps_)
-    if (z >= g.z0 && z < g.z1) return kNoFloor;
-  return kRoofHeight;
+  return isRoofGapAt(z) ? kNoFloor : roofSurfaceAt(z);
+}
+
+float GameLogic::travelSpeed() const {
+  return speed_ * speedMul_ * (boostTimer_ > 0.0f ? kBoostMul : 1.0f) *
+      (1.0f - kWaterSlow * waterLevel_) *
+      (strokeTimer_ > 0.0f && currentZone() == ZoneKind::Swim ? kStrokeMul : 1.0f);
 }
 
 void GameLogic::update(float dt) {
-  dt = std::clamp(dt, 0.0f, kMaxDt);
-  if (dead_ || paused_) return;
-  ensureZones();
+  if (dead_ || paused_ || !std::isfinite(dt) || dt < 0.0f) return;
+  // Keep instantaneous collision checks for callers and tests.
+  if (dt == 0.0f) { step(0.0f); return; }
+  accumulator_ += std::min(dt, kMaxFrameTime);
+  while (accumulator_ + 1e-7 >= kPhysicsTick && !dead_) {
+    accumulator_ = std::max(0.0, accumulator_ - kPhysicsTick);
+    step(kPhysicsTick);
+  }
+}
 
+void GameLogic::step(float dt) {
+  ensureZones();
   // Su seviyesi: bölgeye göre yumuşakça değişir (ani geçiş yok)
   const float waterTarget = zoneAt(z_) == ZoneKind::Swim ? 1.0f : 0.0f;
   const float wstep = kWaterRate * dt;
@@ -136,10 +153,11 @@ void GameLogic::update(float dt) {
   strokeTimer_ = std::max(0.0f, strokeTimer_ - dt);
 
   speed_ = std::min(kSpeedMax, speed_ + kSpeedGainPerSec * dt);
-  const float mul = (boostTimer_ > 0.0f ? kBoostMul : 1.0f) * (1.0f - kWaterSlow * waterLevel_) *
-                    (strokeTimer_ > 0.0f ? kStrokeMul : 1.0f) * speedMul_;
   const float previousZ = z_;
-  z_ += speed_ * mul * dt;
+  const float previousX = x_;
+  const float previousY = y_;
+  const float previousSupport = supportAt(z_);
+  z_ += travelSpeed() * dt;
   boostTimer_ = std::max(0.0f, boostTimer_ - dt);
 
   if (sliding_) {
@@ -150,40 +168,45 @@ void GameLogic::update(float dt) {
     }
   }
 
-  const float step = kLaneSwitchSpeed * dt;
-  x_ += std::clamp(laneX(lane_) - x_, -step, step);
-
-  // Dikey hareket: havada yerçekimi, yerde destek yüksekliğine yaklaşma
-  if (!onGround_) {
-    vy_ -= kGravity * dt;
-    y_ += vy_ * dt;
-  }
-  const float sup = supportAt(z_);
-  const bool hasFloor = sup > kNoFloor * 0.5f;
-  if (!onGround_) {
-    if (hasFloor && vy_ <= 0.0f && y_ <= sup && y_ >= sup - kLedge) {
-      y_ = sup;  // kenara tutunma / iniş
+  // Critical damping has a continuous velocity; no snap on direction changes.
+  const float offset = x_ - laneX(lane_);
+  const float j = vx_ + kLaneOmega * offset;
+  const float damping = std::exp(-kLaneOmega*dt);
+  x_ = std::clamp(laneX(lane_) + (offset+j*dt)*damping, laneX(2), laneX(0));
+  vx_ = (vx_-kLaneOmega*j*dt)*damping;
+  const float support = supportAt(z_);
+  const bool hasFloor = support > kNoFloor * 0.5f;
+  const float goal = support - kWaterSink*waterLevel_;
+  if (onGround_) {
+    if (hasFloor) {
+      // The exact same linear slope as the mesh; no magical climbing rate.
+      y_ = goal;
       vy_ = 0.0f;
-      onGround_ = true;
-    } else if (hasFloor && vy_ <= 0.0f && y_ < sup - kLedge) {
-      dead_ = true;  // duvara çarpma: destek çok aşağıda
-    } else if (y_ < kFallDeath) {
-      dead_ = true;  // boşluğa düşme
-    }
-  } else {
-    if (!hasFloor) {
-      onGround_ = false;  // boşluk: düşmeye başla
+    } else {
+      onGround_ = false;
       vy_ = 0.0f;
       sliding_ = false;
-    } else {
-      const float goal = sup - kWaterSink * waterLevel_;
-      const float s = kClimbRate * dt;
-      y_ += std::clamp(goal - y_, -s, s);
     }
+  } else {
+    y_ += vy_*dt - 0.5f*kGravity*dt*dt;
+    vy_ -= kGravity*dt;
+    if (hasFloor && y_ <= goal && previousSupport > kNoFloor*0.5f) {
+      // Crossing the actual surface from above (including an uphill ramp).
+      if (previousY >= previousSupport-kWaterSink*waterLevel_-0.02f ||
+          (previousSupport != support && std::fabs(previousSupport-support) < 0.15f)) {
+        y_ = goal;
+        vy_ = 0.0f;
+        onGround_ = true;
+      } else dead_ = true;
+    } else if (hasFloor && previousSupport <= kNoFloor*0.5f) {
+      // Far edge of a roof gap cannot be climbed from underneath.
+      if (y_ < goal) dead_ = true;
+    }
+    if (y_ < kFallDeath) dead_ = true;
   }
 
   spawnAhead();
-  collide(previousZ);
+  if (!dead_) collide(previousZ, previousX);
   cull();
 }
 
@@ -276,17 +299,22 @@ void GameLogic::spawnAhead() {
   while (nextSpawnZ_ < z_ + kSpawnAhead) {
     const float z = nextSpawnZ_;
     const ZoneKind k = zoneAt(z);
-    // Bölge sınırına taşan desen üretilmez (adil geçiş)
-    if (zoneAt(z + 8.0f) == k) {
+    // Ground/swim obstacles never sit on a roof or directly at a boundary.
+    if (k == ZoneKind::Roof) {
+      spawnRoofCoins(z);
+    } else if (zoneAt(z - 1.0f) == k && zoneAt(z + 1.0f) == k) {
       spawnRegion_ = regionOf(chunkAt(z));
       if (k == ZoneKind::Ground) spawnPattern(z);
-      else if (k == ZoneKind::Swim) spawnSwimPattern(z);
-      else spawnRoofCoins(z);
+      else spawnSwimPattern(z);
     }
-    // Reserve time for two lane changes even with the fastest runner and boost.
-    const float maxTravelSpeed = kSpeedMax * kBoostMul * 1.5f;
-    const float safeGap = maxTravelSpeed * (2.0f * kLaneWidth / kLaneSwitchSpeed + 0.25f) + 2.0f * kHitZ;
-    nextSpawnZ_ += randRange(std::max(kSpawnGapMin, safeGap), std::max(kSpawnGapMax, safeGap + 8.0f));
+    // Account for the fastest possible speed by the time the row is reached,
+    // including a newly collected boost. Stroke and boost can stack in water.
+    const float horizon = std::max(0.0f, z-z_) / std::max(6.0f, speed_*speedMul_*0.75f);
+    const float reachableSpeed = std::min(kSpeedMax, speed_+kSpeedGainPerSec*(horizon+4.0f));
+    const float maxTravelSpeed = reachableSpeed * kBoostMul * speedMul_ * kStrokeMul;
+    const float safeGap = maxTravelSpeed*kLaneReactionTime + 2.0f*kHitZ;
+    const float variation = std::max(3.0f, 10.0f - z/500.0f);
+    nextSpawnZ_ += std::max(kSpawnGapMin, safeGap) + randRange(0.0f, variation);
   }
 }
 
@@ -312,7 +340,7 @@ void GameLogic::spawnPattern(float z) {
     addCoinRow(a, z);
   }
   if (randRange(0.0f, 1.0f) < kBoostChance)
-    boosts_.push_back({randInt(kLanes), z + 9.0f, false});
+    if (zoneAt(z+9.0f) == zoneAt(z)) boosts_.push_back({c, z + 9.0f, false});
 }
 
 // Yüzme: yüzen tahta/iskele engelleri; her desende en az bir şerit boş kalır.
@@ -332,24 +360,30 @@ void GameLogic::spawnSwimPattern(float z) {
     addCoinRow(a, z);
   }
   if (randRange(0.0f, 1.0f) < kBoostChance)
-    boosts_.push_back({randInt(kLanes), z + 9.0f, false});
+    if (zoneAt(z+9.0f) == zoneAt(z)) boosts_.push_back({c, z + 9.0f, false});
 }
 
 // Çatı: engel yok; boşlukların üstünde altın dizileri (adil ödül).
-void GameLogic::spawnRoofCoins(float z) { addCoinRow(1, z + 3.0f); }
+void GameLogic::spawnRoofCoins(float z) { addCoinRow(1, z); }
 
 void GameLogic::addCoinRow(int lane, float z) {
-  for (int i = 0; i < 5; ++i) coins_.push_back({lane, z + static_cast<float>(i) * 2.0f, false});
+  const ZoneKind zone = zoneAt(z);
+  for (int i = 0; i < 5; ++i) {
+    const float cz = z + static_cast<float>(i)*2.0f;
+    if (zoneAt(cz) != zone) break;
+    coins_.push_back({lane, cz, false});
+  }
 }
 
-void GameLogic::collide(float previousZ) {
+void GameLogic::collide(float previousZ, float previousX) {
   // Sweep the longitudinal interval so fast runners cannot skip hit bands.
   const auto overlapsZ = [this, previousZ](float objectZ) {
     return objectZ > previousZ - kHitZ && objectZ < z_ + kHitZ;
   };
   for (auto& c : coins_) {
     if (c.taken) continue;
-    if (overlapsZ(c.z) && std::fabs(x_ - laneX(c.lane)) < kHitX) {
+    if (overlapsZ(c.z) && std::fabs(x_ - laneX(c.lane)) < kHitX &&
+        std::fabs(y_ - roofSurfaceAt(c.z)) < 2.0f) {
       c.taken = true;
       ++coinsCollected_;
     }
@@ -365,8 +399,11 @@ void GameLogic::collide(float previousZ) {
   const float sup = supportAt(z_);
   const float rel = (sup > kNoFloor * 0.5f) ? y_ - sup : y_;  // destekten yükseklik
   for (const auto& o : obstacles_) {
-    if (!overlapsZ(o.z)) continue;
-    if (std::fabs(x_ - laneX(o.lane)) >= kHitX) continue;
+    const float hitDepth = o.kind == ObstacleKind::Block ? 0.85f : o.kind == ObstacleKind::Hurdle ? 0.50f : 0.55f;
+    if (o.z < previousZ-hitDepth || o.z > z_+hitDepth) continue;
+    const float lane = laneX(o.lane);
+    const float nearX = std::clamp(lane, std::min(previousX,x_), std::max(previousX,x_));
+    if (std::fabs(nearX-lane) >= kHitX) continue;
     bool hit = false;
     switch (o.kind) {
       case ObstacleKind::Block: hit = true; break;

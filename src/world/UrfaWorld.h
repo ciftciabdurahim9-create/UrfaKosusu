@@ -10,6 +10,7 @@ struct Prim {
   Vec3 center;
   Vec3 half;
   Material mat;
+  float rise = 0.0f;  // top surface height difference from -Z to +Z
 };
 
 constexpr float kChunkLen = 24.0f;
@@ -30,6 +31,9 @@ struct RoofGap {
   float z0, z1;
 };
 bool isRoofChunk(int chunk);
+float roofSurfaceAt(float z);
+bool isRoofGapAt(float z);
+// Ramp, deck and gap sections are continuous in world geometry and simulation.
 std::vector<RoofGap> roofGapsOf(int chunk);
 
 // Balıklıgöl su yüzeyi: animasyonlu dalga yüksekliği (|h| <= 0.04) ve yüzey karoları.

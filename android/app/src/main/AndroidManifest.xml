@@ -5,7 +5,7 @@
     <application android:label="Urfa Koşusu" android:hasCode="true">
         <activity
             android:name="org.libsdl.app.SDLActivity"
-            android:screenOrientation="landscape"
+            android:screenOrientation="portrait"
             android:configChanges="orientation|keyboardHidden|screenSize|smallestScreenSize|locale|layoutDirection|uiMode"
             android:exported="true">
             <intent-filter>

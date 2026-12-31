@@ -90,6 +90,12 @@ public:
   float runnerY() const { return y_; }
   float runnerZ() const { return z_; }
   float speed() const { return speed_; }
+  float travelSpeed() const;
+  int targetLane() const { return lane_; }
+  float verticalSpeed() const { return vy_; }
+  float boostRemaining() const { return boostTimer_; }
+  static constexpr float kPhysicsTick = 1.0f / 120.0f;
+  static constexpr float kJumpDuration = 2.0f * 8.5f / 24.0f;
   int coinsCollected() const { return coinsCollected_; }
   // Seçilen koşucunun etkisi: hız çarpanı ve altın kazanç çarpanı (yeniden başlatmada korunur).
   void setRunnerModifiers(float speedMul, float coinMul);
@@ -110,13 +116,14 @@ private:
   uint32_t nextRand();
   float randRange(float a, float b);
   int randInt(int n);
+  void step(float dt);
   void ensureZones();
   void spawnAhead();
   void spawnPattern(float z);
   void spawnSwimPattern(float z);
   void spawnRoofCoins(float z);
   void addCoinRow(int lane, float z);
-  void collide(float previousZ);
+  void collide(float previousZ, float previousX);
   void cull();
 
   uint32_t seed_;
@@ -124,6 +131,8 @@ private:
   int lane_ = 1;
   int zonesChunk_ = 0;  // bir sonraki üretilecek parça
   Region spawnRegion_ = Region::Balikligol;
+  double accumulator_ = 0.0;
+  float vx_ = 0.0f;
   float x_ = 0.0f, y_ = 0.0f, vy_ = 0.0f, z_ = 0.0f;
   float speed_ = 0.0f, nextSpawnZ_ = 0.0f;
   float slideTimer_ = 0.0f, boostTimer_ = 0.0f, strokeTimer_ = 0.0f;

@@ -1,5 +1,6 @@
 #include "UrfaWorld.h"
 #include <cmath>
+#include <algorithm>
 #include <cstdint>
 
 namespace urfa {
@@ -29,8 +30,14 @@ void buildBalikligolChunk(int i, std::vector<Prim>& o, int lod) {
   const float hl = kChunkLen * 0.5f;
 
   // Sokak zemini ve yan duvarlar
-  o.push_back({{0.0f, -0.3f, zc}, {kStreetHalf + 0.8f, 0.3f, hl}, Material::Pavement});
-  const bool poolSideOpen = i % 2 == 1;
+  const bool poolSideOpen = i >= 0 && i % 2 == 1;
+  if (poolSideOpen) {
+    o.push_back({{0.0f, -0.08f, zc}, {3.45f, 0.04f, hl}, Material::Water});
+    for (float side : {-1.0f, 1.0f})
+      o.push_back({{side * 4.23f, -0.3f, zc}, {0.77f, 0.3f, hl}, Material::Pavement});
+  } else {
+    o.push_back({{0.0f, -0.3f, zc}, {kStreetHalf + 0.8f, 0.3f, hl}, Material::Pavement});
+  }
   for (float s : {-1.0f, 1.0f}) {
     const bool open = poolSideOpen && s * kPoolX > 0.0f;
     const float h = open ? 0.42f : 2.2f;
@@ -39,13 +46,13 @@ void buildBalikligolChunk(int i, std::vector<Prim>& o, int lod) {
   }
 
   // Staggered limestone paving joints, kept below the collision surface.
-  if (lod == 0) {
-    for (int row = 0; row < 24; ++row) {
-      const float z = z0 + (row + 0.5f) * kChunkLen / 24.0f;
+  if (lod == 0 && !poolSideOpen) {
+    for (int row = 0; row < 10; ++row) {
+      const float z = z0 + (row + 0.5f) * kChunkLen / 10.0f;
       o.push_back({{0.0f, 0.004f, z}, {4.15f, 0.004f, 0.012f}, Material::StoneDark});
-      for (int col = -4; col <= 4; ++col) {
-        const float x = col * 0.88f + (row % 2 ? 0.44f : 0.0f);
-        o.push_back({{x, 0.004f, z + kChunkLen / 48.0f}, {0.012f, 0.004f, kChunkLen / 48.0f}, Material::StoneDark});
+      for (int col = -2; col <= 2; ++col) {
+        const float x = col * 1.65f + (row % 2 ? 0.82f : 0.0f);
+        o.push_back({{x, 0.004f, z + kChunkLen / 20.0f}, {0.012f, 0.004f, kChunkLen / 20.0f}, Material::StoneDark});
       }
     }
   }
@@ -64,14 +71,14 @@ void buildBalikligolChunk(int i, std::vector<Prim>& o, int lod) {
   // Kemerli geçit: üç parçada bir
   if (i % 3 == 0) {
     for (float s : {-1.0f, 1.0f})
-      o.push_back({{s * kStreetHalf, 1.6f, z0 + 1.0f}, {0.45f, 1.6f, 0.45f}, Material::Stone});
+      o.push_back({{s * kStreetHalf, 2.5f, z0 + 1.0f}, {0.45f, 2.5f, 0.45f}, Material::Stone});
     for (int k = 0; k < 5; ++k) {
       const float x = -3.4f + static_cast<float>(k) * 1.7f;
-      const float y = 3.0f + 0.5f * (1.0f - (x * x) / (3.4f * 3.4f));
+      const float y = 5.2f + 0.5f * (1.0f - (x * x) / (3.4f * 3.4f));
       o.push_back({{x, y, z0 + 1.0f}, {0.5f, 0.3f, 0.45f}, Material::Stone});
     }
     if (lod == 0)  // kemer anahtar taşı
-      o.push_back({{0.0f, 3.55f, z0 + 1.0f}, {0.3f, 0.2f, 0.5f}, Material::Stone});
+      o.push_back({{0.0f, 5.75f, z0 + 1.0f}, {0.3f, 0.2f, 0.5f}, Material::Stone});
   }
 
   // Dükkânlar: iki yuvada, iki yanda; tezgâh, tente, dükkân sırtı
@@ -113,7 +120,7 @@ void buildBalikligolChunk(int i, std::vector<Prim>& o, int lod) {
     for (float s : {-1.0f, 1.0f})
       o.push_back({{kPoolX, 0.1f, zc + s * (hl - 1.0f)}, {3.0f, 0.25f, 0.3f}, Material::Stone});
     // Colonnade behind the water, leaving the pool itself unobstructed.
-    const float farX = kPoolX + std::copysign(3.9f,kPoolX);
+    const float farX = kPoolX + std::copysign(3.3f,kPoolX);
     for (int k=0;k<6;++k) {
       const float z=z0+(k+0.5f)*kChunkLen/6.0f;
       o.push_back({{farX,1.7f,z},{0.24f,1.7f,0.24f},Material::Stone});
@@ -192,10 +199,10 @@ void addSideHouses(std::vector<Prim>& o, int i, float z0, const Style& s) {
 // Sokak üstü kemer (Balıklıgöl ile aynı biçim, bölge malzemesiyle)
 void addStreetArch(std::vector<Prim>& o, float z0, Material m) {
   for (float s : {-1.0f, 1.0f})
-    o.push_back({{s * kStreetHalf, 1.6f, z0 + 1.0f}, {0.45f, 1.6f, 0.45f}, m});
+    o.push_back({{s * kStreetHalf, 2.5f, z0 + 1.0f}, {0.45f, 2.5f, 0.45f}, m});
   for (int k = 0; k < 5; ++k) {
     const float x = -3.4f + static_cast<float>(k) * 1.7f;
-    const float y = 3.0f + 0.5f * (1.0f - (x * x) / (3.4f * 3.4f));
+    const float y = 5.2f + 0.5f * (1.0f - (x * x) / (3.4f * 3.4f));
     o.push_back({{x, y, z0 + 1.0f}, {0.5f, 0.3f, 0.45f}, m});
   }
 }
@@ -213,7 +220,7 @@ void addRegionExtras(std::vector<Prim>& o, Region r, int i, float z0, bool detai
             o.push_back({{side * 4.5f, 0.45f, zs}, {0.35f, 0.45f, 0.6f}, Material::Wood});
           }
         }
-      if (i % 3 == 0) addStreetArch(o, z0, Material::Stone);
+      if (i % 3 == 0 && !isRoofChunk(i)) addStreetArch(o, z0, Material::Stone);
       break;
     case Region::Kale:  // kule ve surlar
       for (float side : {-1.0f, 1.0f})
@@ -250,7 +257,7 @@ void addRegionExtras(std::vector<Prim>& o, Region r, int i, float z0, bool detai
       for (int st = 0; st < 3; ++st)
         o.push_back({{8.5f, 0.3f + static_cast<float>(st) * 0.6f, zc}, {1.0f, 0.3f, hl},
                      Material::StoneDark});
-      if (detail && i % 3 == 0) addStreetArch(o, z0, Material::Stone);
+      if (detail && i % 3 == 0 && !isRoofChunk(i)) addStreetArch(o, z0, Material::Stone);
       break;
     case Region::GumrukHani:  // avlu, çeşme ve kemerli giriş
       o.push_back({{-9.5f, 0.3f, zc}, {1.2f, 0.3f, 1.2f}, Material::Stone});
@@ -259,7 +266,7 @@ void addRegionExtras(std::vector<Prim>& o, Region r, int i, float z0, bool detai
         for (float side : {-1.0f, 1.0f})
           o.push_back({{side * 7.5f, 2.5f, z0 + 12.0f}, {0.5f, 2.5f, 0.5f}, Material::Stone});
       }
-      if (i % 3 == 0) addStreetArch(o, z0, Material::Stone);
+      if (i % 3 == 0 && !isRoofChunk(i)) addStreetArch(o, z0, Material::Stone);
       break;
     case Region::Bakircilar:  // bakır tentelar ve örslər
       for (int s = 0; s < 2; ++s) {
@@ -288,27 +295,32 @@ void addRegionExtras(std::vector<Prim>& o, Region r, int i, float z0, bool detai
 
 // Çatı geçidi: boşluklar arasında ahşap/kerpiç kaplı yüzey ve destek sütunları.
 void addRoofWalk(std::vector<Prim>& o, int i, const Style& s) {
-  const float top = kRoofTop;
+  const float z0 = static_cast<float>(i) * kChunkLen;
   auto segment = [&](float a, float b) {
-    if (b - a < 0.2f) return;
-    o.push_back({{0.0f, top - 0.15f, (a + b) * 0.5f}, {3.6f, 0.15f, (b - a) * 0.5f}, s.roof});
-    for (float p = a + 1.0f; p < b - 0.5f; p += 6.0f)
-      for (float x : {-3.4f, 3.4f})
-        o.push_back({{x, top * 0.5f, p}, {0.2f, top * 0.5f, 0.2f}, s.wall});
+    if (b <= a) return;
+    const float h0 = roofSurfaceAt(a);
+    const float h1 = roofSurfaceAt(b);
+    o.push_back({{0.0f, (h0 + h1) * 0.5f - 0.15f, (a + b) * 0.5f},
+                 {3.6f, 0.15f, (b-a)*0.5f}, s.roof, h1-h0});
+    for (float p = a + 2.0f; p < b - 0.5f; p += 6.0f) {
+      const float h = roofSurfaceAt(p) - 0.30f;
+      if (h > 0.1f) for (float x : {-3.4f, 3.4f})
+        o.push_back({{x,h*0.5f,p},{0.2f,h*0.5f,0.2f},s.wall});
+    }
   };
-  float a = static_cast<float>(i) * kChunkLen;
+  float a = z0;
   for (const auto& g : roofGapsOf(i)) {
     segment(a, g.z0);
     a = g.z1;
   }
-  segment(a, static_cast<float>(i) * kChunkLen + kChunkLen);
+  segment(a, z0+kChunkLen);
 }
 
 void buildRegionChunk(Region r, int i, std::vector<Prim>& o, int lod) {
   const float z0 = static_cast<float>(i) * kChunkLen;
   const float zc = z0 + kChunkLen * 0.5f;
   const Style s = styleOf(r);
-  o.push_back({{0.0f, -0.3f, zc}, {5.0f, 0.3f, kChunkLen * 0.5f}, s.floor});
+  o.push_back({{0.0f, isRoofChunk(i) ? -0.32f : -0.3f, zc}, {5.0f, 0.3f, kChunkLen * 0.5f}, s.floor});
   addSideHouses(o, i, z0, s);
   addRegionExtras(o, r, i, z0, lod == 0);
   if (isRoofChunk(i)) addRoofWalk(o, i, s);
@@ -354,21 +366,31 @@ Region regionOf(int chunk) {
 }
 
 bool isRoofChunk(int c) {
-  if (c < 0 || c % 2 != 0) return false;
+  if (c < 0 || c % kChunksPerRegion >= 4) return false;
   const Region r = regionOf(c);
   return r == Region::Carsi || r == Region::Harran || r == Region::Halfeti || r == Region::Bakircilar;
 }
 
+float roofSurfaceAt(float z) {
+  const int c = chunkAt(z);
+  if (!isRoofChunk(c)) return 0.0f;
+  const float u = std::clamp((z - c*kChunkLen)/kChunkLen, 0.0f, 1.0f);
+  const int part = c % kChunksPerRegion;
+  return part == 0 ? kRoofTop*u : part == 3 ? kRoofTop*(1.0f-u) : kRoofTop;
+}
+
 std::vector<RoofGap> roofGapsOf(int c) {
-  std::vector<RoofGap> g;
-  if (!isRoofChunk(c)) return g;
-  const float z0 = static_cast<float>(c) * kChunkLen;
-  for (int k = 0; k < 2; ++k) {
-    const float g0 = z0 + 6.0f + static_cast<float>(k) * 9.0f;
-    const float w = 4.0f + static_cast<float>((c + k) % 2);  // 4-5 birim: zıplamayla geçilir
-    g.push_back({g0, g0 + w});
-  }
-  return g;
+  // One clearly visible gap per 96 m sequence, with a full ramp on both sides.
+  // 2.6 m is safely below minimum travel in one jump even at 0.5x speed.
+  if (!isRoofChunk(c) || c % kChunksPerRegion != 1) return {};
+  const float start = c*kChunkLen+12.0f;
+  return {{start, start+2.6f}};
+}
+
+bool isRoofGapAt(float z) {
+  const int c = chunkAt(z);
+  const float start = c*kChunkLen+12.0f;
+  return isRoofChunk(c) && c % kChunksPerRegion == 1 && z >= start && z < start+2.6f;
 }
 
 float poolWaveHeight(float x, float z, float t) {

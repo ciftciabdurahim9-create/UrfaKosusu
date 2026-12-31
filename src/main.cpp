@@ -154,7 +154,8 @@ void drawWorld(Renderer& r, float z, float t, std::vector<Prim>& scratch, const 
   }
   for (const auto& p : scratch) {
     r.setSurface(pbrOf(p.mat));
-    r.box(p.center, p.half, colorOf(p.mat));
+    if (p.rise != 0.0f) r.ramp(p.center, p.half, p.rise, colorOf(p.mat));
+    else r.box(p.center, p.half, colorOf(p.mat));
   }
 }
 
@@ -163,15 +164,15 @@ void drawPlayer(Renderer& r, const GameLogic& g, float t, const Runner& runner,
   const float x = g.runnerX(), y = g.runnerY(), z = g.runnerZ();
   Pose pose = Pose::Run;
   if (g.isDead()) pose = Pose::Idle;
-  else if (g.airborne() && y > 0.01f) pose = Pose::Jump;
+  else if (g.airborne()) pose = Pose::Jump;
   else if (g.inWater()) pose = Pose::Swim;
   else if (g.isSliding()) pose = Pose::Slide;
   // Yükseklik: destek (zemin 0, çatı 4.5) + bağıl yükseklik. Poz iskeleti yalnızca
   // zıplamada bağıl yüksekliği kullanır; diğer durumlarda kök doğrudan kaydırılır.
   const float sup = g.supportAt(z);
-  const float base = sup > kNoFloor * 0.5f ? sup : 0.0f;
+  const float base = roofSurfaceAt(z);
   const float rel = y - base;
-  const float rootDy = pose == Pose::Jump ? 0.0f : rel;
+
   r.setSurface(pbrOf(Material::Shadow));
   // Elliptical contact shadow follows the runner and expands during jumps.
   if (sup > kNoFloor * 0.5f && g.waterLevel() < 0.5f) {
@@ -243,9 +244,9 @@ void drawPlayer(Renderer& r, const GameLogic& g, float t, const Runner& runner,
   }
   // Kulaç: suda faz zamana göre; karada adım mesafeye göre
   const float phase = g.inWater() ? t * 6.0f : z * 0.9f;
-  for (const Part& p : anim.build(phase, rel)) {
+  for (const Part& p : anim.build(phase, 0.0f)) {
     r.setSurface(pbrOf(p.mat));
-    r.obox({x + p.center.x, p.center.y + base + rootDy, z + p.center.z}, p.half, p.pitch, colorOf(p.mat));
+    r.obox({x + p.center.x, p.center.y + y, z + p.center.z}, p.half, p.pitch, colorOf(p.mat));
   }
 }
 
@@ -683,9 +684,8 @@ int main(int, char**) {
     const bool worldScreen = now2 == Screen::Playing || now2 == Screen::Paused || now2 == Screen::GameOver;
     renderer.resize(w, h);
     if (worldScreen) {
-      const float sup = game.supportAt(game.runnerZ());
       CameraInput cin{game.runnerX(), game.runnerY(), game.runnerZ(), game.waterLevel(),
-                      (sup > kNoFloor * 0.5f && sup > 1.0f) ? 1.0f : 0.0f};
+                      roofSurfaceAt(game.runnerZ()) / kRoofHeight};
       updateCamera(camRig, cin, dt);
       renderer.beginFrame(camRig.eye, camRig.target, Color{0.48f, 0.72f, 0.94f});
       drawScene(renderer, game, elapsed, scratch, runner, skinScratch, preset, anim, dt);

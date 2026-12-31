@@ -99,54 +99,51 @@ int main() {
     CHECK(any && allBlock);
   }
 
-  // ---- Çatı ve boşluklar ----
-  // Carsi parça 6 (çift, roof). Boşluklar: 150-154 ve 159-164
+  // ---- Shared ramp / deck / gap profile ----
   {
     GameLogic g(7);
-    g.teleport(144.5f);
+    g.teleport(144.0f);
     CHECK(g.currentZone() == ZoneKind::Roof);
-    CHECK(g.supportAt(146.0f) == kRoofHeight);
-    CHECK(g.supportAt(151.0f) == kNoFloor);
+    CHECK(std::fabs(g.supportAt(156.0f)-kRoofHeight/2.0f) < 1e-4f);
+    CHECK(g.supportAt(170.0f) == kRoofHeight);
+    CHECK(g.supportAt(181.0f) == kNoFloor);
     CHECK(!g.gaps().empty());
+    CHECK(std::fabs(g.supportAt(228.0f)-kRoofHeight/2.0f) < 1e-4f);
+    CHECK(g.supportAt(240.0f) == 0.0f);
   }
-  // Çatıda duran oyuncu çatı yüksekliğindedir
   {
     GameLogic g(7);
     g.teleport(144.5f);
-    CHECK(std::fabs(g.runnerY() - kRoofHeight) < 1e-4f);
-    g.update(0.02f);
-    CHECK(std::fabs(g.runnerY() - kRoofHeight) < 1e-3f);
-  }
-  // Zıplayıp boşluğu geçmek mümkün: çatıya inilir, ölünmez
-  {
-    GameLogic g(7);
-    g.teleport(144.5f);
-    // Her boşluk için bir zıplama: birinci boşluk (150-154) ve ikinci (159-164)
-    const float jumpAt[2] = {147.0f, 157.0f};
-    int next = 0;
-    for (int i = 0; i < 800 && !g.isDead(); ++i) {
-      if (next < 2 && !g.airborne() && g.runnerZ() >= jumpAt[next]) { g.onJump(); ++next; }
+    for (int i=0; i<400 && g.runnerZ()<173.0f && !g.isDead(); ++i) {
       g.update(0.01f);
-      if (g.runnerZ() > 166.0f) break;
+      CHECK(std::fabs(g.runnerY()-g.supportAt(g.runnerZ())) < 1e-3f);
     }
-    CHECK(!g.isDead());
-    CHECK(g.runnerZ() > 154.0f);
+    CHECK(!g.isDead() && g.runnerZ()>168.0f);
   }
-  // Zıplamadan boşluğa düşme: ölüm
   {
     GameLogic g(7);
-    g.teleport(144.5f);
-    for (int i = 0; i < 400 && !g.isDead(); ++i) g.update(0.01f);
-    CHECK(g.isDead());
+    g.teleport(145.0f);
+    bool jumped = false;
+    for (int i=0;i<1200 && !g.isDead() && g.runnerZ()<241.0f;++i) {
+      if (!jumped && g.runnerZ() >= 177.5f) { g.onJump(); jumped=true; }
+      g.update(0.01f);
+    }
+    CHECK(jumped && !g.isDead() && g.runnerZ()>=241.0f);
+    CHECK(std::fabs(g.runnerY())<1e-3f);
   }
-  // Havadayken destek: kamera yukarı takip eder
   {
     GameLogic g(7);
-    g.teleport(144.5f);
-    const float eyeRoof = g.cameraEye().y;
+    g.teleport(175.0f);
+    for (int i=0;i<400 && !g.isDead();++i) g.update(0.01f);
+    CHECK(g.isDead()); // missed a real gap
+  }
+  {
+    GameLogic g(7);
+    g.teleport(170.0f);
+    const float eyeRoof=g.cameraEye().y;
     g.onJump();
-    for (int i = 0; i < 20; ++i) g.update(0.01f);
-    CHECK(g.cameraEye().y > eyeRoof);
+    for(int i=0;i<20;++i) g.update(0.01f);
+    CHECK(g.cameraEye().y>eyeRoof);
   }
 
   // ---- Adil parkur ----
@@ -175,11 +172,11 @@ int main() {
   // ---- Bölge temalı engeller ----
   {
     GameLogic g(5);
-    g.teleport(170.0f);  // Carsi parça 7 (zemin)
+    g.teleport(240.0f);  // after descent in Carsi
     g.update(0.0f);
     bool carsi = false;
     for (const auto& o : g.obstacles())
-      if (o.z >= 170.0f && o.region == Region::Carsi) carsi = true;
+      if (o.z >= 240.0f && o.region == Region::Carsi) carsi = true;
     CHECK(carsi);
   }
 
