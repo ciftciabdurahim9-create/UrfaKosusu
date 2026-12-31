@@ -5,7 +5,7 @@ namespace urfa {
 
 // Üçüncü şahıs takip kamerası. Koşu, yüzme ve çatı modları arasında sürekli karışır
 // (ani geçiş yok); kare başına hareket kCamMaxSpeed ile sınırlıdır.
-constexpr float kCamMaxSpeed = 24.0f;  // birim/sn
+constexpr float kCamMaxSpeed = 55.0f;  // birim/sn
 
 struct CameraInput {
   float x, y, z;       // oyuncu konumu
@@ -18,6 +18,7 @@ struct CameraRig {
   Vec3 target{};
   float roof = 0.0f;  // yumuşatılmış çatı karışımı
   bool ready = false;
+  float previousZ = 0.0f;
 };
 
 void updateCamera(CameraRig& rig, const CameraInput& in, float dt);
