@@ -143,6 +143,57 @@ int main() {
         CHECK(hitButton(r, q.x + q.w * 0.5f, q.y + q.h * 0.5f) == ButtonId::Resume);
     CHECK(hitButton(r, 2.0f, 2.0f) == ButtonId::None);
   }
+  // Responsive pause/game-over panel: portrait and landscape layouts keep every touch target inside the panel.
+  for (const auto& size : {std::pair<float, float>{360.0f, 640.0f},
+                           std::pair<float, float>{540.0f, 960.0f},
+                           std::pair<float, float>{960.0f, 540.0f}}) {
+    HudState paused{};
+    paused.paused = true;
+    auto r = layoutHud(paused, size.first, size.second);
+    const HudRect* panel = nullptr;
+    int buttons = 0;
+    for (const auto& q : r) {
+      if (q.kind == HudKind::Panel && q.h > 100.0f) panel = &q;
+      if (q.kind == HudKind::Button && q.button != ButtonId::Pause) {
+        ++buttons;
+        CHECK(q.w >= 48.0f && q.h >= 48.0f);
+      }
+    }
+    CHECK(panel != nullptr);
+    CHECK(buttons == 3);
+    if (panel) {
+      for (const auto& q : r) {
+        if (q.kind != HudKind::Button || q.button == ButtonId::Pause) continue;
+        CHECK(q.x >= panel->x && q.y >= panel->y);
+        CHECK(q.x + q.w <= panel->x + panel->w + 1e-3f);
+        CHECK(q.y + q.h <= panel->y + panel->h + 1e-3f);
+      }
+    }
+
+    HudState dead{};
+    dead.dead = true;
+    r = layoutHud(dead, size.first, size.second);
+    buttons = 0;
+    panel = nullptr;
+    for (const auto& q : r) {
+      if (q.kind == HudKind::Panel && q.h > 100.0f) panel = &q;
+      if (q.kind == HudKind::Button && q.button != ButtonId::Pause) {
+        ++buttons;
+        CHECK(q.w >= 48.0f && q.h >= 48.0f);
+      }
+    }
+    CHECK(panel != nullptr);
+    CHECK(buttons == 2);
+    if (panel) {
+      for (const auto& q : r) {
+        if (q.kind != HudKind::Button || q.button == ButtonId::Pause) continue;
+        CHECK(q.x >= panel->x && q.y >= panel->y);
+        CHECK(q.x + q.w <= panel->x + panel->w + 1e-3f);
+        CHECK(q.y + q.h <= panel->y + panel->h + 1e-3f);
+      }
+    }
+  }
+
   // Ölüm: devam düğmesi yok, yeniden başla var
   {
     HudState s{};
