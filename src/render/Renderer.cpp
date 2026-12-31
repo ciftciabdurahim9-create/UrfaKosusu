@@ -423,7 +423,7 @@ void Renderer::rain(Vec3 center, float time, int count) {
     x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15;
     x *= 0x846ca68bu; x ^= x >> 16; return x;
   };
-  const Vec3 normal{0.0f, 1.0f, 0.0f};
+  const Vec3 normal[3] = {{0,1,0}, {0,1,0}, {0,1,0}};
   const float drift = time * 8.5f;
   for (int i = 0; i < count; ++i) {
     const unsigned int h0 = hash(static_cast<unsigned int>(i) * 0x9e3779b9u + 17u);
