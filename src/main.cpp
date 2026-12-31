@@ -1,6 +1,8 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <cmath>
+#include <algorithm>
+#include <initializer_list>
 #include <cstdint>
 #include <cstdio>
 #include <string>
@@ -191,8 +193,32 @@ void drawPlayer(Renderer& r, const GameLogic& g, float t, const Runner& runner,
     const float dur = (clip >= 0 && runner.model.clips[clip].duration > 0.0f)
                           ? runner.model.clips[clip].duration : 1.0f;
     std::vector<Mat4> globals;
-    evaluateGlobals(runner.model, clip, std::fmod(t, dur), globals);
+    // Start action clips on entry and blend skinned vertices across pose changes.
+    static int lastClip = -999;
+    static float clipTime = 0.0f, blendTime = 0.0f, lastZ = -1.0f;
+    static std::vector<SkinnedTri> previous, displayed;
+    if (z < lastZ - 0.1f) { lastClip=-999; displayed.clear(); }
+    lastZ=z;
+    if (clip != lastClip) {
+      previous=displayed;
+      lastClip=clip;
+      clipTime=0.0f;
+      blendTime=0.0f;
+    }
+    clipTime += std::max(0.0f,dt);
+    blendTime += std::max(0.0f,dt);
+    const bool loop = pose==Pose::Run || pose==Pose::Idle || pose==Pose::Swim;
+    evaluateGlobals(runner.model, clip, loop?std::fmod(clipTime,dur):std::min(clipTime,dur), globals);
     skinModel(runner.model, globals, skin);
+    float w=std::clamp(blendTime/0.14f,0.0f,1.0f);
+    w=w*w*(3.0f-2.0f*w);
+    if (w<1.0f && previous.size()==skin.size()) {
+      for(size_t i=0;i<skin.size();++i) for(int j=0;j<3;++j) {
+        skin[i].p[j]=previous[i].p[j]*(1.0f-w)+skin[i].p[j]*w;
+        skin[i].n[j]=normalize(previous[i].n[j]*(1.0f-w)+skin[i].n[j]*w);
+      }
+    }
+    displayed=skin;
     const Vec3 off{x, y, z};  // GLB modeli kendi kökünü mutlak yükseklikte kullanır
     for (const SkinnedTri& st : skin) {
       const Vec3 p[3] = {st.p[0] + off, st.p[1] + off, st.p[2] + off};
