@@ -139,6 +139,10 @@ void main() {
     return;
   }
   vec3 lit = pow(max(vColor, vec3(0.0)), vec3(0.72));
+  // Subtle world-space surface grain, faded at distance to reduce aliasing.
+  float grain = sin(vWorld.x * 19.0 + vWorld.z * 13.0) * sin(vWorld.y * 23.0 + vWorld.z * 17.0);
+  float detailFade = 1.0 - smoothstep(12.0, 35.0, distance(vWorld, uEye));
+  lit *= 1.0 + grain * 0.035 * detailFade;
   // Warm highlights, cooler shadows; preserve the existing CPU PBR lighting.
   float luminance = dot(lit, vec3(0.2126, 0.7152, 0.0722));
   lit *= mix(vec3(0.92, 0.97, 1.06), vec3(1.06, 1.02, 0.94), luminance);
