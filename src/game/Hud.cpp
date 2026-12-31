@@ -8,41 +8,58 @@ namespace {
 HudRect rect(float x, float y, float w, float h, HudKind k, ButtonId b = ButtonId::None, float v = 0.0f) {
   return {x, y, w, h, k, b, v};
 }
+
+struct PausePanelLayout {
+  float x, y, w, h;
+  float buttonX, buttonW, buttonTop, buttonH, gap;
+};
+
+PausePanelLayout pausePanelLayout(float W, float H, int buttonCount) {
+  const float buttonH = std::clamp(H * 0.0583f, 48.0f, 56.0f);
+  const float gap = std::clamp(H * 0.0167f, 8.0f, 14.0f);
+  const float buttonTopInset = 88.0f;
+  const float contentH = buttonCount * buttonH + (buttonCount - 1) * gap;
+  const float panelH = buttonTopInset + contentH + 20.0f;
+  const float panelY = std::max(8.0f, (H - panelH) * 0.5f);
+  return {W * 0.10f, panelY, W * 0.80f, panelH,
+          W * 0.18f, W * 0.64f, panelY + buttonTopInset, buttonH, gap};
+}
 }  // namespace
 
 std::vector<HudRect> layoutHud(const HudState& s, float W, float H) {
   std::vector<HudRect> r;
-  // Üst şerit: skor ve altın çubukları, sağda duraklat düğmesi
+  // Üst şerit: skor ve kaynaklar; duraklatma düğmesi geniş dokunma alanına sahiptir.
   r.push_back(rect(8, 8, W - 16, 56, HudKind::Panel));
   r.push_back(rect(16, 40, W * 0.4f, 8, HudKind::BarBg));
-  r.push_back(rect(16, 40, W * 0.4f * std::clamp(s.score / 1000.0f, 0.0f, 1.0f), 8,
-                   HudKind::BarFill, ButtonId::None, std::clamp(s.score / 1000.0f, 0.0f, 1.0f)));
-  const int goldIcons = std::min(s.gold, 10);
+  const float scoreFill = std::clamp(s.score / 1000.0f, 0.0f, 1.0f);
+  r.push_back(rect(16, 40, W * 0.4f * scoreFill, 8, HudKind::BarFill, ButtonId::None, scoreFill));
+  const int goldIcons = std::clamp(s.gold, 0, 10);
   for (int i = 0; i < goldIcons; ++i)
     r.push_back(rect(16 + W * 0.45f + static_cast<float>(i) * 10.0f, 18, 7, 7, HudKind::Icon));
-  const int isotIcons = std::min(s.isot, 5);
+  const int isotIcons = std::clamp(s.isot, 0, 5);
   for (int i = 0; i < isotIcons; ++i)
     r.push_back(rect(16 + W * 0.45f + static_cast<float>(i) * 10.0f, 28, 7, 7, HudKind::Icon));
   r.push_back(rect(std::max(8.0f, W - 60.0f), 10, 48, 48, HudKind::Button, ButtonId::Pause));
 
-  // Yüzme göstergesi (alt)
   if (s.swimming) {
     const float g = std::clamp(s.swimGauge, 0.0f, 1.0f);
     r.push_back(rect(16, H - 40, W - 32, 12, HudKind::BarBg));
     r.push_back(rect(16, H - 40, (W - 32) * g, 12, HudKind::BarFill, ButtonId::None, g));
   }
 
-  // Duraklatma veya ölüm paneli: düğmeler ekran ortasında
+  // Duraklatma/ölüm paneli: başlık ve tüm düğmeler aynı panel sınırları içinde kalır.
   if (s.paused || s.dead) {
-    r.push_back(rect(W * 0.1f, H * 0.28f, W * 0.8f, H * 0.46f, HudKind::Panel));
-    float y = H * 0.44f;
+    const int buttonCount = s.paused ? 3 : 2;
+    const PausePanelLayout p = pausePanelLayout(W, H, buttonCount);
+    r.push_back(rect(p.x, p.y, p.w, p.h, HudKind::Panel));
+    float y = p.buttonTop;
     if (s.paused) {
-      r.push_back(rect(W * 0.2f, y, W * 0.6f, 56, HudKind::Button, ButtonId::Resume));
-      y += 72;
+      r.push_back(rect(p.buttonX, y, p.buttonW, p.buttonH, HudKind::Button, ButtonId::Resume));
+      y += p.buttonH + p.gap;
     }
-    r.push_back(rect(W * 0.2f, y, W * 0.6f, 56, HudKind::Button, ButtonId::Restart));
-    y += 72;
-    r.push_back(rect(W * 0.2f, y, W * 0.6f, 56, HudKind::Button, ButtonId::Menu));
+    r.push_back(rect(p.buttonX, y, p.buttonW, p.buttonH, HudKind::Button, ButtonId::Restart));
+    y += p.buttonH + p.gap;
+    r.push_back(rect(p.buttonX, y, p.buttonW, p.buttonH, HudKind::Button, ButtonId::Menu));
   }
   return r;
 }
@@ -85,22 +102,15 @@ std::vector<HudText> layoutHudText(const HudState& s, float W, float H) {
   if (s.swimming) addFixed(16, H - 62, 2.0f, "KULAÇ");
 
   if (s.paused || s.dead) {
-    const float sc = 4.0f;
-    float y = H * 0.30f;
+    const int buttonCount = s.paused ? 3 : 2;
+    const PausePanelLayout p = pausePanelLayout(W, H, buttonCount);
     const char* title = s.dead ? "OYUN BİTTİ" : "DURAKLATILDI";
-    addFixed((W - ui::textWidth(title, sc)) * 0.5f, y, sc, title);
-    HudText sc2{};
-    sc2.x = W * 0.5f - 60.0f;
-    sc2.y = H * 0.36f - 20.0f;
-    sc2.scale = 2.5f;
-    std::snprintf(sc2.buf, sizeof(sc2.buf), "SKOR %d", s.score);
-    t.push_back(sc2);
-    HudText rc{};
-    rc.x = W * 0.5f - 60.0f;
-    rc.y = H * 0.36f + 4.0f;
-    rc.scale = 2.0f;
-    std::snprintf(rc.buf, sizeof(rc.buf), "REKOR %d", s.highScore);
-    t.push_back(rc);
+    const float titleScale = std::min(4.0f, (p.w * 0.84f) /
+        std::max(1.0f, ui::textWidth(title, 1.0f)));
+    addFixed((W - ui::textWidth(title, titleScale)) * 0.5f, p.y + 12.0f, titleScale, title);
+    const float statScale = std::min(2.5f, std::max(1.5f, H * 0.0026f));
+    add(p.x + 18.0f, p.y + 43.0f, statScale, "SKOR %d", s.score);
+    add(p.x + p.w * 0.53f, p.y + 43.0f, statScale, "REKOR %d", s.highScore);
   }
   return t;
 }
