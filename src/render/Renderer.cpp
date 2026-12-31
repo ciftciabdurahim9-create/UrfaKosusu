@@ -427,6 +427,19 @@ void Renderer::rain(Vec3 center, float time, int count) {
     const Color tint{0.58f, 0.70f, 0.78f};
     tri(a, normal, tint);
     tri(b, normal, tint);
+
+    // Small surface rings suggest droplets striking the wet street/pool.
+    if ((i % 5) == 0) {
+      const float sx = center.x + x * 0.72f;
+      const float sz = center.z - 5.0f + std::fmod(z0 + drift * 0.35f, 30.0f);
+      const Vec3 c{sx, 0.035f, sz};
+      const Vec3 ex{0.11f, 0.0f, 0.0f}, ez{0.0f, 0.0f, 0.11f};
+      const Vec3 p0[3] = {c - ex, c + ex, c + ez};
+      const Vec3 p1[3] = {c - ez, c + ez, c + ex};
+      const Color splash{0.34f, 0.49f, 0.56f};
+      tri(p0, normal, splash);
+      tri(p1, normal, splash);
+    }
   }
   lit_ = oldLit;
 }
