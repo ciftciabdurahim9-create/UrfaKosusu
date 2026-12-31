@@ -17,6 +17,7 @@ public:
   void obox(Vec3 center, Vec3 half, float pitch, Color color);  // X ekseni döndürmeli
   void tri(const Vec3 p[3], const Vec3 n[3], Color color);  // skin'lenmiş üçgen
   void rain(Vec3 center, float time, int count);  // hafif, deterministik yağmur parçacıkları
+  void setWetness(float amount) { wetness_ = amount < 0.0f ? 0.0f : (amount > 1.0f ? 1.0f : amount); }
   void endFrame();
   // HUD katmanı: 3D sahneden sonra piksel koordinatlarında (0,0 sol üst) çizilir.
   void beginOverlay(int widthPx, int heightPx);
@@ -35,7 +36,7 @@ private:
 
   std::vector<Vertex> verts_;
   unsigned vao_ = 0, vbo_ = 0, program_ = 0;
-  int uViewProj_ = -1, uEye_ = -1, uFogColor_ = -1, uFogNear_ = -1, uFogFar_ = -1;
+  int uViewProj_ = -1, uEye_ = -1, uFogColor_ = -1, uFogNear_ = -1, uFogFar_ = -1, uWetness_ = -1;
   Mat4 viewProj_;
   Vec3 eye_;
   Color fog_{0, 0, 0};
@@ -43,6 +44,7 @@ private:
   bool overlay_ = false;
   bool lit_ = true;      // false: HUD (ışıklandırma yok)
   bool detail_ = true;
+  float wetness_ = 0.0f;
   PbrSurface surface_{0.0f, 0.9f, false};
   Light light_ = defaultLight();
   void flush();
