@@ -300,7 +300,16 @@ Color Renderer::shadeAt(Color albedo, Vec3 p, Vec3 n) const {
   const Vec3 v = normalize(eye_ - p);
   const float ao = detail_ ? aoFromHeight(p.y) : 1.0f;
   const Color env = detail_ ? fog_ : Color{0.0f, 0.0f, 0.0f};  // su yansıması: gökyüzü
-  return shadePbr(surface_, albedo, normalize(n), v, light_, ao, env);
+  Vec3 normal = normalize(n);
+  if (surface_.water && normal.y > 0.5f && detail_) {
+    // Two crossing ripple directions vary the reflected sky and sun across the pool.
+    const float dx = 0.045f * std::cos(p.x*3.2f+p.z*1.7f)
+                   + 0.025f * std::sin(p.x*6.1f-p.z*2.4f);
+    const float dz = 0.045f * std::cos(p.z*3.7f-p.x*1.2f)
+                   + 0.025f * std::sin(p.z*5.4f+p.x*2.1f);
+    normal = normalize(normal + Vec3{dx,0.0f,dz});
+  }
+  return shadePbr(surface_, albedo, normal, v, light_, ao, env);
 }
 
 void Renderer::box(Vec3 c, Vec3 h, Color col) { obox(c, h, 0.0f, col); }
