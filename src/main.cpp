@@ -99,52 +99,6 @@ PbrSurface glbSurface(const ModelData& m, int idx) {
   return {mi.metallic, mi.roughness, false};
 }
 
-// Low-poly foliage clusters with smooth vertex normals, not rectangular leaves.
-void drawTree(Renderer& r, float x, float z, float phase) {
-  // Low-poly canopy: three overlapping ellipsoids replace the old
-  // 4 x (5 rings x 8 sectors) mesh. This cuts foliage triangles by ~70% while keeping closed top and bottom poles.
-  r.setSurface(pbrOf(Material::Wood));
-  r.box({x, 1.45f, z}, {0.15f, 1.45f, 0.15f}, {0.36f, 0.23f, 0.12f});
-  r.setSurface(pbrOf(Material::Ground));
-
-  constexpr int sectors = 8;
-  constexpr int rings = 2;
-  for (int cluster = 0; cluster < 3; ++cluster) {
-    const float a = phase + cluster * 2.4f;
-    const Vec3 center{x + 0.58f * std::cos(a),
-                      3.0f + 0.42f * cluster,
-                      z + 0.58f * std::sin(a)};
-    const float rx = 0.98f - cluster * 0.10f;
-    const float ry = 0.88f - cluster * 0.06f;
-    const float rz = 0.98f - cluster * 0.10f;
-    const Color leaf{0.18f + 0.04f * cluster,
-                     0.36f + 0.045f * cluster, 0.11f};
-    for (int ring = 0; ring < rings; ++ring) {
-      for (int k = 0; k < sectors; ++k) {
-        Vec3 p[4], n[4];
-        for (int j = 0; j < 4; ++j) {
-          const float v = static_cast<float>(ring + (j >= 2 ? 1 : 0)) / rings;
-          const float lat = -1.5707963f + v * 3.1415926f;
-          const float lon = (k + (j == 1 || j == 2 ? 1 : 0)) *
-                            6.2831853f / sectors;
-          const float cl = std::cos(lat);
-          n[j] = normalize(Vec3{cl * std::cos(lon), std::sin(lat),
-                                cl * std::sin(lon)});
-          p[j] = {center.x + rx * n[j].x,
-                  center.y + ry * n[j].y,
-                  center.z + rz * n[j].z};
-        }
-        const Vec3 p1[3] = {p[0], p[1], p[2]};
-        const Vec3 n1[3] = {n[0], n[1], n[2]};
-        const Vec3 p2[3] = {p[0], p[2], p[3]};
-        const Vec3 n2[3] = {n[0], n[2], n[3]};
-        r.tri(p1, n1, leaf);
-        r.tri(p2, n2, leaf);
-      }
-    }
-  }
-}
-
 // Lathed meshes for rounded traditional architecture and pottery.
 void drawLathe(Renderer& r, Vec3 c, float radius, float height, Color col, bool dome) {
   constexpr int sides=24, rings=12;
@@ -169,12 +123,12 @@ void drawWorld(Renderer& r, float z, float t, std::vector<Prim>& scratch, const 
   for (int i = c - kChunksBehind; i <= c + q.chunksAhead; ++i) {
     const int lod = (i > c + q.lodFrom || i < c) ? 1 : 0;
     buildChunk(i, scratch, lod);
-    if (lod != 0) continue;
     if (regionOf(i) == Region::Balikligol || regionOf(i) == Region::Halfeti) {
       const float tz = i * kChunkLen + 8.0f;
-      drawTree(r, 4.85f, tz, static_cast<float>(i));
-      if (i % 2 == 0) drawTree(r, -4.85f, tz + 10.0f, static_cast<float>(i) + 1.0f);
+      r.tree(4.85f, tz, static_cast<float>(i));
+      if (i % 2 == 0) r.tree(-4.85f, tz + 10.0f, static_cast<float>(i) + 1.0f);
     }
+    if (lod != 0) continue;
     if (regionOf(i)==Region::Balikligol && i%4==0) {
       r.setSurface(pbrOf(Material::Stone));
       const float mz=i*kChunkLen+12.0f;
@@ -669,7 +623,7 @@ int main(int, char**) {
           // GL bağlamı arka planda kaybolmuş olabilir: nesneleri yeniden kur.
           appPaused = false;
           last = SDL_GetTicksNS();
-          if (!renderer.init()) running = false;
+          if (!renderer.init()) { running = false; appPaused = true; }
           break;
         case SDL_EVENT_KEY_DOWN: {
           const SDL_Keycode k = e.key.key;
@@ -910,6 +864,7 @@ int main(int, char**) {
     if (waitMs > 0) SDL_Delay(waitMs);
   }
 
+  renderer.shutdown();
   SDL_GL_DestroyContext(ctx);
   SDL_DestroyWindow(window);
   SDL_Quit();

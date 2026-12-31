@@ -2,6 +2,7 @@
 #include <vector>
 #include "../game/Math.h"
 #include "Pbr.h"
+#include "TreeMesh.h"
 
 namespace urfa {
 
@@ -10,6 +11,8 @@ namespace urfa {
 class Renderer {
 public:
   bool init();  // GL bağlamı hazırken çağrılır
+  void shutdown();
+  void tree(float x, float z, float phase);
   void resize(int widthPx, int heightPx);
   void beginFrame(Vec3 eye, Vec3 target, Color sky);
   void box(Vec3 center, Vec3 half, Color color);
@@ -34,6 +37,13 @@ private:
     float r, g, b;
   };
 
+  struct TreeBatch {
+    unsigned vao = 0, mesh = 0, instances = 0;
+    int count = 0;
+    std::vector<TreeInstance> pending;
+  };
+  TreeBatch trees_[2];
+  int uTree_ = -1, uSunDir_ = -1, uSun_ = -1, uAmbient_ = -1;
   std::vector<Vertex> verts_;
   unsigned vao_ = 0, vbo_ = 0, program_ = 0;
   int uViewProj_ = -1, uEye_ = -1, uFogColor_ = -1, uFogNear_ = -1, uFogFar_ = -1, uWetness_ = -1;

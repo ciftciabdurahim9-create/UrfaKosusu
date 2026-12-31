@@ -31,6 +31,7 @@ using GLchar = char;
 #define GL_DEPTH_BUFFER_BIT 0x00000100u
 #define GL_DEPTH_TEST 0x0B71
 #define GL_ARRAY_BUFFER 0x8892
+#define GL_STATIC_DRAW 0x88E4
 #define GL_DYNAMIC_DRAW 0x88E8
 #define GL_FRAGMENT_SHADER 0x8B30
 #define GL_VERTEX_SHADER 0x8B31
@@ -48,6 +49,12 @@ GFX_FN(void, glClear, GLbitfield)
 GFX_FN(void, glEnable, GLenum)
 GFX_FN(void, glDisable, GLenum)
 GFX_FN(void, glDrawArrays, GLenum, GLint, GLsizei)
+GFX_FN(void, glDrawArraysInstanced, GLenum, GLint, GLsizei, GLsizei)
+GFX_FN(void, glVertexAttribDivisor, GLuint, GLuint)
+GFX_FN(void, glDeleteVertexArrays, GLsizei, const GLuint*)
+GFX_FN(void, glDeleteBuffers, GLsizei, const GLuint*)
+GFX_FN(GLboolean, glIsProgram, GLuint)
+GFX_FN(void, glDeleteProgram, GLuint)
 GFX_FN(void, glGenVertexArrays, GLsizei, GLuint*)
 GFX_FN(void, glBindVertexArray, GLuint)
 GFX_FN(void, glGenBuffers, GLsizei, GLuint*)
@@ -86,6 +93,8 @@ bool loadGl() {
     return false;                                                             \
   }
   GFX_LOAD(glViewport) GFX_LOAD(glClearColor) GFX_LOAD(glClear) GFX_LOAD(glEnable) GFX_LOAD(glDisable)
+  GFX_LOAD(glDrawArraysInstanced) GFX_LOAD(glVertexAttribDivisor)
+  GFX_LOAD(glDeleteVertexArrays) GFX_LOAD(glDeleteBuffers) GFX_LOAD(glDeleteProgram) GFX_LOAD(glIsProgram)
   GFX_LOAD(glDrawArrays) GFX_LOAD(glGenVertexArrays) GFX_LOAD(glBindVertexArray)
   GFX_LOAD(glGenBuffers) GFX_LOAD(glBindBuffer) GFX_LOAD(glBufferData)
   GFX_LOAD(glEnableVertexAttribArray) GFX_LOAD(glVertexAttribPointer)
@@ -112,6 +121,9 @@ const char* kVertBody = R"(
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec3 aColor;
+layout(location = 3) in vec4 aTree;
+uniform float uTree;
+uniform vec3 uSunDir, uSun, uAmbient;
 uniform mat4 uViewProj;
 out vec3 vWorld;
 out vec3 vNormal;
@@ -120,7 +132,14 @@ void main() {
   vWorld = aPos;
   vNormal = aNormal;
   vColor = aColor;
-  gl_Position = uViewProj * vec4(aPos, 1.0);
+  if (uTree > 0.0) {
+    mat2 yaw = mat2(aTree.z, aTree.w, -aTree.w, aTree.z);
+    vWorld.xz = yaw * aPos.xz + aTree.xy;
+    vNormal.xz = yaw * aNormal.xz;
+    float ao = uTree > 1.0 ? mix(0.55, 1.0, clamp(vWorld.y / 1.2, 0.0, 1.0)) : 1.0;
+    vColor *= uAmbient * ao + uSun * (0.96 / 3.141593) * max(dot(vNormal, uSunDir), 0.0);
+  }
+  gl_Position = uViewProj * vec4(vWorld, 1.0);
 }
 )";
 
@@ -230,7 +249,11 @@ GLuint compileShader(GLenum type, const char* body) {
 GLuint buildProgram() {
   GLuint vs = compileShader(GL_VERTEX_SHADER, kVertBody);
   GLuint fs = compileShader(GL_FRAGMENT_SHADER, kFragBody);
-  if (!vs || !fs) return 0;
+  if (!vs || !fs) {
+    if (vs) glDeleteShader(vs);
+    if (fs) glDeleteShader(fs);
+    return 0;
+  }
   GLuint p = glCreateProgram();
   glAttachShader(p, vs);
   glAttachShader(p, fs);
@@ -243,6 +266,7 @@ GLuint buildProgram() {
     char log[1024];
     glGetProgramInfoLog(p, sizeof(log), nullptr, log);
     std::fprintf(stderr, "Program link hatasi: %s\n", log);
+    glDeleteProgram(p);
     return 0;
   }
   return p;
@@ -255,6 +279,9 @@ bool Renderer::init() {
 #if !defined(__ANDROID__)
   if (!loadGl()) return false;
 #endif
+  // Resume can preserve the context or replace it. Release surviving names
+  // before allocating anything in the current context.
+  if (program_ && glIsProgram(program_)) shutdown();
   program_ = buildProgram();
   if (!program_) return false;
 
@@ -264,6 +291,33 @@ bool Renderer::init() {
   uFogNear_ = glGetUniformLocation(program_, "uFogNear");
   uFogFar_ = glGetUniformLocation(program_, "uFogFar");
   uWetness_ = glGetUniformLocation(program_, "uWetness");
+
+  uTree_ = glGetUniformLocation(program_, "uTree");
+  uSunDir_ = glGetUniformLocation(program_, "uSunDir");
+  uSun_ = glGetUniformLocation(program_, "uSun");
+  uAmbient_ = glGetUniformLocation(program_, "uAmbient");
+  for (int lod = 0; lod < 2; ++lod) {
+    auto& batch = trees_[lod];
+    const auto mesh = makeTreeMesh(lod != 0);
+    batch.count = static_cast<int>(mesh.size());
+    glGenVertexArrays(1, &batch.vao);
+    glBindVertexArray(batch.vao);
+    glGenBuffers(1, &batch.mesh);
+    glBindBuffer(GL_ARRAY_BUFFER, batch.mesh);
+    glBufferData(GL_ARRAY_BUFFER, mesh.size()*sizeof(TreeVertex), mesh.data(), GL_STATIC_DRAW);
+    const size_t offsets[] = {offsetof(TreeVertex, position), offsetof(TreeVertex, normal),
+                              offsetof(TreeVertex, color)};
+    for (GLuint i = 0; i < 3; ++i) {
+      glEnableVertexAttribArray(i);
+      glVertexAttribPointer(i, 3, GL_FLOAT, GL_FALSE, sizeof(TreeVertex),
+                            reinterpret_cast<const void*>(offsets[i]));
+    }
+    glGenBuffers(1, &batch.instances);
+    glBindBuffer(GL_ARRAY_BUFFER, batch.instances);
+    glEnableVertexAttribArray(3);
+    glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, sizeof(TreeInstance), nullptr);
+    glVertexAttribDivisor(3, 1);
+  }
 
   glGenVertexArrays(1, &vao_);
   glGenBuffers(1, &vbo_);
@@ -282,6 +336,27 @@ bool Renderer::init() {
   return true;
 }
 
+void Renderer::shutdown() {
+  if (!program_) return;
+  for (auto& batch : trees_) {
+    glDeleteVertexArrays(1, &batch.vao);
+    glDeleteBuffers(1, &batch.mesh);
+    glDeleteBuffers(1, &batch.instances);
+    batch = {};
+  }
+  glDeleteVertexArrays(1, &vao_);
+  glDeleteBuffers(1, &vbo_);
+  glDeleteProgram(program_);
+  program_ = vao_ = vbo_ = 0;
+}
+
+void Renderer::tree(float x, float z, float phase) {
+  if (overlay_) return;
+  const float dx = x-eye_.x, dz = z-eye_.z;
+  const int lod = treeLod(dx*dx+dz*dz, detail_);
+  if (lod >= 0) trees_[lod].pending.push_back({x,z,std::cos(phase),std::sin(phase)});
+}
+
 void Renderer::resize(int widthPx, int heightPx) {
   width_ = widthPx > 1 ? widthPx : 1;
   height_ = heightPx > 1 ? heightPx : 1;
@@ -289,6 +364,7 @@ void Renderer::resize(int widthPx, int heightPx) {
 
 void Renderer::beginFrame(Vec3 eye, Vec3 target, Color sky) {
   verts_.clear();
+  for (auto& batch : trees_) batch.pending.clear();
   eye_ = eye;
   fog_ = sky;
   const float aspect = static_cast<float>(width_) / static_cast<float>(height_);
@@ -477,7 +553,8 @@ void Renderer::endOverlay() {
 }
 
 void Renderer::flush() {
-  if (verts_.empty()) return;
+  const bool drawTrees = !overlay_ && (!trees_[0].pending.empty() || !trees_[1].pending.empty());
+  if (verts_.empty() && !drawTrees) return;
   glUseProgram(program_);
   glUniformMatrix4fv(uViewProj_, 1, GL_FALSE, viewProj_.m);
   glUniform3f(uEye_, eye_.x, eye_.y, eye_.z);
@@ -486,6 +563,23 @@ void Renderer::flush() {
   glUniform1f(uFogNear_, overlay_ ? -1.0f : 42.0f);
   glUniform1f(uFogFar_, overlay_ ? 1.0f : 135.0f);
   glUniform1f(uWetness_, overlay_ ? 0.0f : wetness_);
+  if (drawTrees) {
+    glUniform1f(uTree_, detail_ ? 2.f : 1.f);
+    glUniform3f(uSunDir_, light_.dir.x, light_.dir.y, light_.dir.z);
+    glUniform3f(uSun_, light_.sun.r, light_.sun.g, light_.sun.b);
+    glUniform3f(uAmbient_, light_.ambient.r, light_.ambient.g, light_.ambient.b);
+    for (auto& batch : trees_) {
+      if (batch.pending.empty()) continue;
+      glBindVertexArray(batch.vao);
+      glBindBuffer(GL_ARRAY_BUFFER, batch.instances);
+      glBufferData(GL_ARRAY_BUFFER, batch.pending.size()*sizeof(TreeInstance),
+                   batch.pending.data(), GL_DYNAMIC_DRAW);
+      glDrawArraysInstanced(GL_TRIANGLES, 0, batch.count, static_cast<GLsizei>(batch.pending.size()));
+      batch.pending.clear();
+    }
+    glUniform1f(uTree_, 0.f);
+  }
+  if (verts_.empty()) return;
   glBindVertexArray(vao_);
   glBindBuffer(GL_ARRAY_BUFFER, vbo_);
   glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(verts_.size() * sizeof(Vertex)),
