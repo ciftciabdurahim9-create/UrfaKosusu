@@ -1,5 +1,6 @@
 #include <cmath>
 #include <cstdio>
+#include <utility>
 #include <initializer_list>
 #include "../src/game/Camera.h"
 #include "../src/game/Hud.h"
