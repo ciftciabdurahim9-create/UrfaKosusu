@@ -38,12 +38,12 @@ void updateCamera(CameraRig& rig, const CameraInput& in, float dt) {
     rig.previousZ = in.z;
     return;
   }
-  const float dz = in.z - rig.previousZ;
+  const float dz = std::clamp(in.z - rig.previousZ, 0.0f, 40.0f * dt);
   rig.previousZ = in.z;
   rig.eye.z += dz;
   rig.target.z += dz;
   const float alpha = 1.0f - std::exp(-dt * 7.0f);
-  rig.eye = rig.eye + limitStep((wantEye - rig.eye) * alpha, kCamMaxSpeed * dt);
+  rig.eye = rig.eye + limitStep((wantEye - rig.eye) * alpha, std::max(0.0f, kCamMaxSpeed * dt - dz));
   rig.target = rig.target + limitStep((wantTarget - rig.target) * alpha, kCamMaxSpeed * dt);
 }
 
