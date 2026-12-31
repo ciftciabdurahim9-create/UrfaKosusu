@@ -152,6 +152,25 @@ void main() {
   float chroma = max(max(lit.r,lit.g),lit.b)-min(min(lit.r,lit.g),lit.b);
   float stoneWeight = 1.0-smoothstep(0.12,0.40,chroma);
   lit *= 1.0 + mineral * detailFade * (0.25+0.75*stoneWeight);
+
+  // Orientation-aware micro relief cues. These are deliberately subtle albedo
+  // variations (not a substitute for sampled normal maps) and are filtered by
+  // screen-space derivatives to avoid shimmer on mobile GPUs.
+  vec3 N = normalize(vNormal);
+  vec3 axisWeight = pow(abs(N), vec3(3.0));
+  axisWeight /= max(axisWeight.x + axisWeight.y + axisWeight.z, 0.001);
+  float stoneA = sin(p.y*42.0 + sin(p.x*5.0)*1.7);
+  float stoneB = sin(p.z*57.0 + sin(p.y*3.0)*1.3);
+  float stoneC = sin(p.x*49.0 + sin(p.z*4.0)*1.5);
+  float stoneRelief = stoneA*axisWeight.x + stoneB*axisWeight.y + stoneC*axisWeight.z;
+  float stoneFilter = 1.0 - smoothstep(0.7, 3.5,
+      fwidth(p.x*49.0) + fwidth(p.y*42.0) + fwidth(p.z*57.0));
+  float pores = sin(p.x*113.0 + p.z*97.0) * sin(p.y*127.0 + p.x*71.0);
+  pores *= 1.0 - smoothstep(0.8, 4.0,
+      fwidth(p.x*113.0) + fwidth(p.y*127.0) + fwidth(p.z*97.0));
+  lit *= 1.0 + detailFade * stoneWeight * stoneFilter *
+      (0.022*stoneRelief + 0.010*pores);
+
   // Directional grain and woven threads, filtered by pixel footprint.
   float warm = smoothstep(0.025,0.15,lit.r-lit.b);
   float wood = warm * smoothstep(0.015,0.09,lit.r-lit.g) * (1.0-smoothstep(0.18,0.38,chroma));
