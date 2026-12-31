@@ -1,5 +1,6 @@
 #include <cmath>
 #include <cstdio>
+#include <initializer_list>
 #include "../src/game/Camera.h"
 #include "../src/game/Hud.h"
 
@@ -78,6 +79,20 @@ int main() {
     CameraInput c{0.0f, 0.0f, 10.0f, 0.0f, 1.0f};
     updateCamera(rig, c, 0.016f);
     CHECK(rig.roof > 0.0f && rig.roof < 0.2f);
+  }
+
+  // High-speed forward tracking at common display refresh rates.
+  for (float dt : {1.0f / 30.0f, 1.0f / 60.0f, 1.0f / 120.0f}) {
+    CameraRig rig;
+    CameraInput in{0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    updateCamera(rig, in, dt);
+    for (int i = 0; i < 600; ++i) {
+      in.z += 35.0f * dt;
+      const Vec3 before = rig.eye;
+      updateCamera(rig, in, dt);
+      CHECK(dist(before, rig.eye) <= kCamMaxSpeed * dt + 0.002f);
+      CHECK(std::fabs(in.z - rig.eye.z - 6.5f) < 0.02f);
+    }
   }
 
   // ---- HUD ----
