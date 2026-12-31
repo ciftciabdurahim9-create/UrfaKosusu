@@ -400,6 +400,37 @@ void Renderer::tri(const Vec3 p[3], const Vec3 n[3], Color col) {
   }
 }
 
+void Renderer::rain(Vec3 center, float time, int count) {
+  if (overlay_ || count <= 0) return;
+  const bool oldLit = lit_;
+  lit_ = false;
+  // Stable hash keeps each streak coherent between frames; time moves it downward.
+  auto hash = [](unsigned int x) {
+    x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15;
+    x *= 0x846ca68bu; x ^= x >> 16; return x;
+  };
+  const Vec3 normal{0.0f, 1.0f, 0.0f};
+  const float drift = time * 8.5f;
+  for (int i = 0; i < count; ++i) {
+    const unsigned int h0 = hash(static_cast<unsigned int>(i) * 0x9e3779b9u + 17u);
+    const unsigned int h1 = hash(h0 + 0x68bc21ebu);
+    const float x = (static_cast<float>(h0 & 0xffffu) / 65535.0f - 0.5f) * 22.0f;
+    const float z0 = static_cast<float>((h1 >> 8) & 0xffffu) / 65535.0f * 34.0f;
+    float z = center.z - 7.0f + std::fmod(z0 + drift, 34.0f);
+    float y = 2.0f + static_cast<float>((h1 >> 24) & 0xffu) / 255.0f * 8.0f;
+    y = 2.0f + std::fmod(y - 2.0f + drift * 0.72f, 10.0f);
+    const Vec3 top{center.x + x, y, z};
+    const Vec3 bottom{top.x - 0.10f, top.y - 0.62f, top.z + 0.12f};
+    const Vec3 side{0.018f, 0.0f, 0.0f};
+    const Vec3 a[3] = {top - side, top + side, bottom + side};
+    const Vec3 b[3] = {top - side, bottom + side, bottom - side};
+    const Color tint{0.58f, 0.70f, 0.78f};
+    tri(a, normal, tint);
+    tri(b, normal, tint);
+  }
+  lit_ = oldLit;
+}
+
 void Renderer::endFrame() { flush(); }
 
 void Renderer::beginOverlay(int widthPx, int heightPx) {
