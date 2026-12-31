@@ -189,7 +189,7 @@ int main() {
   {
     CHECK(isRoofChunk(6) && !isRoofChunk(1) && !isRoofChunk(7) && !isRoofChunk(0));
     const auto gaps = roofGapsOf(6);
-    CHECK(gaps.size() == 2);
+    CHECK(gaps.size() == 1);
     std::vector<Prim> c;
     buildChunk(6, c);
     for (const auto& g : gaps) {

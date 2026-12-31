@@ -100,13 +100,13 @@ int main() {
   }
 
   // ---- Çatı ve boşluklar ----
-  // Carsi parça 6 (çift, roof). Boşluklar: 150-154 ve 159-164
+  // Carsi parça 6 (çift, roof). Boşluk: 154-158
   {
     GameLogic g(7);
     g.teleport(144.5f);
     CHECK(g.currentZone() == ZoneKind::Roof);
     CHECK(g.supportAt(146.0f) == kRoofHeight);
-    CHECK(g.supportAt(151.0f) == kNoFloor);
+    CHECK(g.supportAt(155.0f) == kNoFloor);
     CHECK(!g.gaps().empty());
   }
   // Çatıda duran oyuncu çatı yüksekliğindedir
@@ -121,11 +121,11 @@ int main() {
   {
     GameLogic g(7);
     g.teleport(144.5f);
-    // Her boşluk için bir zıplama: birinci boşluk (150-154) ve ikinci (159-164)
-    const float jumpAt[2] = {147.0f, 157.0f};
+    // Tek geniş boşluğu güvenli bir zıplamayla aş.
+    const float jumpAt[1] = {152.0f};
     int next = 0;
     for (int i = 0; i < 800 && !g.isDead(); ++i) {
-      if (next < 2 && !g.airborne() && g.runnerZ() >= jumpAt[next]) { g.onJump(); ++next; }
+      if (next < 1 && !g.airborne() && g.runnerZ() >= jumpAt[next]) { g.onJump(); ++next; }
       g.update(0.01f);
       if (g.runnerZ() > 166.0f) break;
     }

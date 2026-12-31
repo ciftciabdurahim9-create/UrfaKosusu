@@ -13,18 +13,10 @@ HudRect rect(float x, float y, float w, float h, HudKind k, ButtonId b = ButtonI
 std::vector<HudRect> layoutHud(const HudState& s, float W, float H) {
   std::vector<HudRect> r;
   // Üst şerit: skor ve altın çubukları, sağda duraklat düğmesi
-  r.push_back(rect(8, 8, W - 16, 44, HudKind::Panel));
-  r.push_back(rect(16, 40, W * 0.4f, 8, HudKind::BarBg));
-  r.push_back(rect(16, 40, W * 0.4f * std::clamp(s.score / 1000.0f, 0.0f, 1.0f), 8,
-                   HudKind::BarFill, ButtonId::None, std::clamp(s.score / 1000.0f, 0.0f, 1.0f)));
-  const int goldIcons = std::min(s.gold, 10);
-  for (int i = 0; i < goldIcons; ++i)
-    r.push_back(rect(16 + W * 0.45f + static_cast<float>(i) * 10.0f, 18, 7, 7, HudKind::Icon));
-  const int isotIcons = std::min(s.isot, 5);
-  for (int i = 0; i < isotIcons; ++i)
-    r.push_back(rect(16 + W * 0.45f + static_cast<float>(i) * 10.0f, 28, 7, 7, HudKind::Icon));
-  r.push_back(rect(W - 56, 12, 44, 36, HudKind::Button, ButtonId::Pause));
-
+  r.push_back(rect(8,8,W-16,76,HudKind::Panel));
+  r.push_back(rect(16,65,W*0.4f,6,HudKind::BarBg));
+  r.push_back(rect(16,65,W*0.4f*std::clamp(s.score/1000.f,0.f,1.f),6,HudKind::BarFill));
+  r.push_back(rect(W-57,16,45,50,HudKind::Button,ButtonId::Pause));
   // Yüzme göstergesi (alt)
   if (s.swimming) {
     const float g = std::clamp(s.swimGauge, 0.0f, 1.0f);
@@ -35,14 +27,14 @@ std::vector<HudRect> layoutHud(const HudState& s, float W, float H) {
   // Duraklatma veya ölüm paneli: düğmeler ekran ortasında
   if (s.paused || s.dead) {
     r.push_back(rect(W * 0.1f, H * 0.28f, W * 0.8f, H * 0.46f, HudKind::Panel));
-    float y = H * 0.44f;
+    float y = H * 0.46f;
     if (s.paused) {
-      r.push_back(rect(W * 0.2f, y, W * 0.6f, 56, HudKind::Button, ButtonId::Resume));
-      y += 72;
+      r.push_back(rect(W * 0.2f, y, W * 0.6f, H*.058f, HudKind::Button, ButtonId::Resume));
+      y += H*.072f;
     }
-    r.push_back(rect(W * 0.2f, y, W * 0.6f, 56, HudKind::Button, ButtonId::Restart));
-    y += 72;
-    r.push_back(rect(W * 0.2f, y, W * 0.6f, 56, HudKind::Button, ButtonId::Menu));
+    r.push_back(rect(W * 0.2f, y, W * 0.6f, H*.058f, HudKind::Button, ButtonId::Restart));
+    y += H*.072f;
+    r.push_back(rect(W * 0.2f, y, W * 0.6f, H*.058f, HudKind::Button, ButtonId::Menu));
   }
   return r;
 }
@@ -80,9 +72,12 @@ std::vector<HudText> layoutHudText(const HudState& s, float W, float H) {
   };
   add(16, 12, 2.5f, "SKOR %d", s.score);
   add(16 + W * 0.45f, 12, 2.5f, "ALTIN %d", s.gold);
-  add(16 + W * 0.45f, 24, 2.0f, "ISOT %d", s.isot);
-  addFixed(16, H - 74, 2.0f, s.region ? s.region : "");
-  if (s.swimming) addFixed(16, H - 62, 2.0f, "KULAÇ");
+  add(16,35,2.0f,"MESAFE %d M",s.distance);
+  add(16+W*.45f,35,2.0f,"REKOR %d",s.highScore);
+  if(s.shield)addFixed(16,H-112,2.2f,"KALKAN AKTİF");
+  if(s.boost)addFixed(W*.55f,H-112,2.2f,"HIZ ARTIŞI");
+  addFixed(16, H - 85, 2.0f, s.region ? s.region : "");
+  if (s.swimming) addFixed(16, H - 61, 2.0f, "KULAÇ");
 
   if (s.paused || s.dead) {
     const float sc = 4.0f;
@@ -101,6 +96,7 @@ std::vector<HudText> layoutHudText(const HudState& s, float W, float H) {
     rc.scale = 2.0f;
     std::snprintf(rc.buf, sizeof(rc.buf), "REKOR %d", s.highScore);
     t.push_back(rc);
+    if(s.dead)add(W*.5f-75.0f,H*.395f,2.1f,"KAZANILAN %d ALTIN",s.gold);
   }
   return t;
 }

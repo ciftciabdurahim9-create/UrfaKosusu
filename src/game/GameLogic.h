@@ -19,6 +19,15 @@ struct Obstacle {
   Region region = Region::Balikligol;  // görsel tema için
 };
 
+struct Relic { int lane; float z; unsigned bit; bool taken; };
+
+struct MovementConfig {
+  float laneTime = 0.18f;
+  float jumpHeight = 1.50f;
+  float jumpTime = 0.76f;
+  float slideTime = 0.65f;
+};
+
 struct Coin {
   int lane;
   float z;
@@ -53,7 +62,9 @@ public:
   static constexpr int kLanes = 3;
   static float laneX(int lane);
 
-  explicit GameLogic(uint32_t seed = 12345u);
+  explicit GameLogic(uint32_t seed = 12345u, MovementConfig config = {});
+  static constexpr float kMaxEffectiveSpeed = 32.0f;
+  static float minimumRowGap(float speedBound);
 
   void reset();
   void update(float dt);
@@ -90,9 +101,21 @@ public:
   float runnerY() const { return y_; }
   float runnerZ() const { return z_; }
   float speed() const { return speed_; }
+  float effectiveSpeed() const { return effectiveSpeed_; }
+  float shieldTime() const { return shieldTimer_; }
+  bool shieldActive() const { return shieldTimer_ > 0.0f || armor_; }
+  bool armorActive() const { return armor_; }
+  float boostTime() const { return boostTimer_; }
+  float strokeTime() const { return strokeTimer_; }
+  int jumpsDone() const { return jumpsDone_; }
+  int poolMeters() const { return static_cast<int>(poolMeters_); }
+  int castleMeters() const { return static_cast<int>(castleMeters_); }
+  unsigned relicMask() const { return relicMask_; }
+  const std::vector<Relic>& relics() const { return relics_; }
+  void setOwnedRelics(unsigned mask) { ownedRelics_ = mask & 63u; }
   int coinsCollected() const { return coinsCollected_; }
   // Seçilen koşucunun etkisi: hız çarpanı ve altın kazanç çarpanı (yeniden başlatmada korunur).
-  void setRunnerModifiers(float speedMul, float coinMul);
+  void setRunnerModifiers(float speedMul, float coinMul, float jumpMul = 1.0f, float swimMul = 1.0f, bool armor = false, float boostDurationMul = 1.0f);
   int goldEarned() const;  // toplanan altın * kazanç çarpanı
   int boostsCollected() const { return boostsCollected_; }
   int slidesDone() const { return slidesDone_; }
@@ -116,21 +139,28 @@ private:
   void spawnSwimPattern(float z);
   void spawnRoofCoins(float z);
   void addCoinRow(int lane, float z);
-  void collide();
+  void collide(float previousX, float previousZ);
+  bool consumeShield();
   void cull();
 
+  MovementConfig config_;
   uint32_t seed_;
   uint32_t rng_ = 0;
   int lane_ = 1;
   int zonesChunk_ = 0;  // bir sonraki üretilecek parça
   Region spawnRegion_ = Region::Balikligol;
   float x_ = 0.0f, y_ = 0.0f, vy_ = 0.0f, z_ = 0.0f;
-  float speed_ = 0.0f, nextSpawnZ_ = 0.0f;
+  float speed_ = 0.0f, effectiveSpeed_ = 0.0f, nextSpawnZ_ = 0.0f;
   float slideTimer_ = 0.0f, boostTimer_ = 0.0f, strokeTimer_ = 0.0f;
   float waterLevel_ = 0.0f;
   bool onGround_ = true, dead_ = false, paused_ = false, sliding_ = false;
   int coinsCollected_ = 0, boostsCollected_ = 0, slidesDone_ = 0;
-  float speedMul_ = 1.0f, coinMul_ = 1.0f;
+  float speedMul_ = 1.0f, coinMul_ = 1.0f, jumpMul_ = 1.0f, swimMul_ = 1.0f, boostDurationMul_ = 1.0f;
+  float shieldTimer_ = 0.0f, poolMeters_ = 0.0f, castleMeters_ = 0.0f;
+  int lastFishChunk_ = -1, jumpsDone_ = 0;
+  bool armor_ = false, startsWithArmor_ = false;
+  unsigned relicMask_ = 0u, ownedRelics_ = 0u;
+  std::vector<Relic> relics_;
   std::vector<Obstacle> obstacles_;
   std::vector<Coin> coins_;
   std::vector<Boost> boosts_;

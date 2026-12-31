@@ -10,3 +10,7 @@
 
 ## Test fikstürleri
 - `tests/fixtures/rig_bend.glb`: `tools/make_fixture_glb.py` ile üretilir (iki kemik, bir klip).
+
+## Özgün bölgesel ses
+- `audio/balikligol.pcm`, `carsi.pcm`, `kale.pcm`, `harran.pcm`: bu proje için oluşturulan özgün enstrümantal müzik; mono 16 kHz unsigned 8-bit PCM, 11.82 sn döngüler.
+- AudioManager bölgeler arasında çapraz geçiş yapar, ses efektleri ayrı karıştırılır.

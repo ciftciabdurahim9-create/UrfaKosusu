@@ -30,6 +30,7 @@ enum SDL_GLAttr {
 #define SDL_EVENT_KEY_DOWN 0x300u
 #define SDL_EVENT_FINGER_DOWN 0x700u
 #define SDL_EVENT_FINGER_UP 0x701u
+#define SDL_EVENT_FINGER_MOTION 0x702u
 #define SDL_EVENT_MOUSE_BUTTON_DOWN 0x401u
 #define SDL_EVENT_MOUSE_BUTTON_UP 0x402u
 
@@ -45,7 +46,7 @@ enum SDL_GLAttr {
 union SDL_Event {
   Uint32 type;
   struct { Uint32 type; SDL_Keycode key; } key;
-  struct { Uint32 type; float x, y; } tfinger;
+  struct { Uint32 type; float x, y; int64_t fingerID; } tfinger;
   struct { Uint32 type; SDL_MouseID which; float x, y; } button;
 };
 
@@ -68,3 +69,16 @@ void SDL_Delay(Uint32 ms);
 char* SDL_GetPrefPath(const char* org, const char* app);
 const char* SDL_GetBasePath(void);
 void SDL_free(void* mem);
+typedef int64_t SDL_FingerID;
+typedef struct SDL_AudioStream SDL_AudioStream;
+typedef uint32_t SDL_AudioDeviceID;
+struct SDL_AudioSpec { int format; int channels; int freq; };
+#define SDL_INIT_AUDIO 0x10u
+#define SDL_AUDIO_F32 0x8120
+#define SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK 0xffffffffu
+SDL_AudioStream* SDL_OpenAudioDeviceStream(SDL_AudioDeviceID, const SDL_AudioSpec*, void*, void*);
+bool SDL_ResumeAudioStreamDevice(SDL_AudioStream*);
+bool SDL_PauseAudioStreamDevice(SDL_AudioStream*);
+void SDL_DestroyAudioStream(SDL_AudioStream*);
+int SDL_GetAudioStreamQueued(SDL_AudioStream*);
+bool SDL_PutAudioStreamData(SDL_AudioStream*, const void*, int);

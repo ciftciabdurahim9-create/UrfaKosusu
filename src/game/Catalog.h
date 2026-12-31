@@ -10,9 +10,16 @@ struct RunnerSpec {
   int cost;        // altın bedeli (0: başlangıçta sahip)
   float speedMul;  // koşu hızı çarpanı
   float coinMul;   // altın kazanç çarpanı
+  float jumpMul, swimMul;
+  bool armor;
 };
 
 int runnerCount();
+bool buyOutfit(SaveData& s, int index);
+bool selectOutfit(SaveData& s, int index);
+bool buyBoostUpgrade(SaveData& s);
+int boostUpgradeCost(const SaveData& s);
+const char* outfitName(int index);
 const RunnerSpec& runnerSpec(int index);  // geçersiz indekste ilk koşucuyu döner
 bool isRunnerOwned(const SaveData& s, int index);
 int ownedRunnerCount(const SaveData& s);

@@ -43,6 +43,8 @@ PbrSurface pbrOf(Material m) {
     case Material::Adobe:     return {0.0f, 0.95f, false};
     case Material::Basalt:    return {0.0f, 0.8f, false};
     case Material::Brick:     return {0.0f, 0.9f, false};
+    case Material::Leaf:
+    case Material::Pepper:
     case Material::Cloth:     return {0.0f, 0.95f, false};
     case Material::Copper:    return {1.0f, 0.35f, false};  // bakır
   }

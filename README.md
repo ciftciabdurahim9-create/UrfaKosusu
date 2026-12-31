@@ -1,154 +1,64 @@
-# URFA KOŞUSU
+# URFA KOŞUSU — Şanlıurfa
 
-3D dikey endless runner, Şanlıurfa temalı. Hedef platform: Android telefon (dikey, APK). Windows 10/11 yalnızca geliştirme, hata ayıklama ve masaüstü testi içindir; PC sürümü oyun olarak üretilmez.
+Android için dikey, üç boyutlu sonsuz koşu oyunu. Motor: mevcut C++17, SDL3, OpenGL ES 3.0 ve CMake altyapısı; Unity değildir. Windows/Linux masaüstü hedefi geliştirme içindir.
 
-C++17, SDL3, OpenGL 3.3 core (PC) / OpenGL ES 3.0 (Android), CMake, Android NDK. Unity, Unreal ve Godot kullanılmaz.
+## 0.8.0 geliştirmeleri
 
-## Durum özeti
+- 120 Hz sabit oyun adımı; hareket sırasında kaydırma algılama, üç şerit, ayarlanabilir zıplama/kayma, mesafeye göre hızlanma. En hızlı koşucu için de güvenli engel aralığı.
+- Yüzme rotası, çatı geçişleri ve tek güvenli boşluk; Balıklıgöl'ün kutsal balıkları toplanmaz. Balık havuzu dekor, koşu/yüzme kanalı kurmacadır. Kıyı bonusu kısa kalkan verir.
+- Sıcak taş/toz paleti, kemerler, pazar tezgâhları, biberler, konik Harran evleri, kale surları; dalga normaline dayalı turkuaz su, yaklaşık gökyüzü yansıması ve kıyı köpüğü. Grafik seviyeleri LOD, sis, parçacık, geometri ve shader ayrıntısını değiştirir. Pil tasarrufu 30 FPS hedefler.
+- Prosedürel eklemli karakter; koşu, zıplama, kayma, yüzme, düşme geçişleri. Kuşak ve yelek renkleri. GLB yükleme desteği korunur; üretim karakter modeli henüz yoktur.
+- Dokuz bölge, dört özgün bölgesel müzik teması (bağlama/davul/zurna esintili); bölgeye göre çapraz geçiş. Ayrı müzik/efekt ses seviyesi; beş kısa sentezlenmiş oyun efekti.
+- Dikey Türkçe menüler, karakter özellikleri, mağaza, görevler, koleksiyon, rekorlar, altın ve mesafe HUD'u. Üç koşucu; Yüzücü su avantajlı, Muhafız kale göreviyle açılır ve bir darbe emen kalkanla başlar.
+- Günlük ve kalıcı görevler, altı temsili Göbeklitepe hatırası, iki kuşak varyantı, üç güçlendirme seviyesi. Sürüm ve bütünlük kontrolü içeren yerel kayıt, atomik yazma ve son sağlam yedek; eski kayıtları taşıma.
 
-| Alan | Durum |
-|---|---|
-| Oyun mantığı: üç şerit, zıplama, kayma, engeller, altın, çiğ köfte, duraklatma, yeniden başlatma | **Tamamlandı, test edildi** |
-| Yüzme (Balıklıgöl), çatı parkuru, boşluklar, bölgeye özel engel malzemeleri | **Mantık tamam, test edildi**; görünümü ekranda doğrulanmadı |
-| Kamera (koşu / su / çatı modları, yumuşatma, hız sınırı) | **Tamamlandı, test edildi** |
-| Karakter: geometrik, 27 parça; pozlar Idle/Run/Jump/Slide/Swim; geçişler | **Tamamlandı, test edildi**; ekran görünümü doğrulanmadı |
-| GLB 2.0 yükleyici, skinning, animasyon örnekleme | **Tamamlandı, test edildi** (yalnızca test fikstürüyle) |
-| Gerçek Urfalı karakter modeli (`assets/models/runner.glb`) | **YOK.** Kod geometrik karaktere geri döner |
-| Bitmap font (Türkçe büyük harf: Ç Ğ İ Ö Ş Ü; küçük harf büyük harfe çevrilir) | **Tamamlandı, test edildi**; glif biçimleri yaklaşık |
-| HUD: skor, altın, isot, bölge adı, yüzme göstergesi, duraklatma/ölüm panelleri | **Tamamlandı, test edildi (yerleşim ve metin verisi)**; ekranda görünümü doğrulanmadı |
-| Ana menü: Oyna, Görevler, Ayarlar, Rekorlar çalışır; Karakterler, Mağaza, Koleksiyon "YAKINDA" | **Çalışan bölümler tamam; YAKINDA bölümler işlevsiz** |
-| Splash, menü ↔ oyun ↔ duraklatma ↔ ölüm geçişleri (ScreenFlow) | **Mantık test edildi; ana döngüde bağlı** |
-| Bölge adı bildirimi | **Tamamlandı** (2.5 sn, son 0.5 sn solar) |
-| Su dalgası (24 karo), balık kuyrukları, su geçişi sıçraması | **Tamamlandı**; ekranda doğrulanmadı |
-| Gölge haritası, gerçek materyal shader'ı (yansıma, pürüzlülük) | **Yok** |
-| Ses, müzik, efekt | **Yok** |
-| Karakter seçimi, mağaza, koleksiyon | **Çalışıyor** (3 koşucu, altınla satın alma, hız/altın çarpanı); koşucu görünümü modelde renklendirilmedi |
-| Android APK | **Üretilmedi** (bu ortamda SDK/NDK yok) |
-
-## Dizin yapısı
+## Geliştirme
 
 ```
-CMakeLists.txt          PC ve Android hedefleri, testler
 src/
-  main.cpp              SDL3 döngüsü, ekran akışı, girdi, çizim
-  game/                 SDL'siz oyun mantığı
-    GameLogic.*         koşu, zıplama, kayma, su, çatı, boşluk, engel, altın, çiğ köfte
-    Character.*         eklemli karakter, poz açıları, CharacterAnimator (geçişler)
-    Camera.*            üçüncü şahıs kamera (updateCamera)
-    Hud.*               HUD yerleşimi, HUD metinleri, RegionBanner
-    Screens.h           ScreenFlow (geçiş tablosu)
-    SaveData.*          kayıt, görev, kalite ön ayarı
-    Materials.h, Math.h
-  world/UrfaWorld.*     9 bölgeli chunk üretimi, çatı geçidi, su karoları, LOD
-  ui/                   Font.* (5x7 bitmap font), Menu.* (menü düğmeleri)
-  render/               Renderer.* (GL 3.3 / GLES 3.0, HUD ortografik katmanı), Palette.h
-  asset/                Json.*, Glb.* (GLB 2.0, skinning)
-  platform/             Assets.* (APK assets / masaüstü), Storage.* (kayıt dosyası)
-tests/                  10 test programı (aşağıda)
-tools/make_fixture_glb.py   test fikstürü üretici (karakter değil)
-tools/sdl_stub/         SDL3 başlık stub'ı (yalnızca sözdizimi denetimi)
-android/                Gradle projesi
-assets/                 oyun varlıkları (model dosyası yok; bkz. assets/README.md)
+  game/         GameLogic, MovementConfig, CharacterAnimator, Camera, Hud, SaveData, Catalog
+  world/        UrfaWorld: deterministik bölge/geometri ve çatı boşlukları
+  render/       Renderer: GLES/GL, su shader'ı, PBR yaklaşımı, üst katman
+  audio/        AudioManager: bölgesel PCM ve efekt karışımı
+  asset/        GLB, JSON ve skinning yükleyicileri
+  platform/     APK/masaüstü varlık erişimi, kayıt dosyaları
+  ui/           Türkçe bitmap yazı ve düğme yerleşimi
+  main.cpp      SDL yaşam döngüsü, ekran akışı, girdi, simülasyon, çizim
+assets/audio/   16 kHz mono unsigned 8 bit PCM, dört döngü
+tests/          bağımsız mantık, kayıt, parkur, UI, kamera, model ve PBR testleri
+android/        Gradle ve Android manifesti
+third_party/SDL/ vendored SDL3 kaynakları
 ```
 
-## Testler
+### Birim testleri (Linux / Git Bash)
 
-Tüm testler `g++ -std=c++17 -Wall -Wextra -Werror` ile derlenip çalıştırılır (ya da CMake/ctest ile).
-
-| Test | Kapsam |
-|---|---|
-| logic | şerit, zıplama, engel, altın, hız, ölüm, deterministik tohum |
-| gameplay | üst engel/kayma, duraklatma, çiğ köfte, ekran akışı, metinlerin dolu olması |
-| save | kayıt biçimi, görev ilerlemesi ve ödülü, kalite ön ayarları, dosya G/Ç |
-| character | 27 parça, zemin altına inmeme, periyodiklik, geçiş, ayrıntı parçaları |
-| world | 9 bölge, bütçe (≤120 kutu; en büyük ölçülen 43), deterministik çıktı, su, çatı boşlukları, LOD |
-| glb | JSON, bozuk GLB reddi, bağlama pozu, skinning, animasyon örnekleme |
-| mechanics | yüzme ve su geçişi, kulaç, çatı boşlukları (geç/düş), adil parkur, yüzme pozu |
-| presentation | kamera yakınsama ve hız sınırı, modlar, HUD yerleşimi, düğme isabeti |
-| ui | Türkçe font, menü yerleşimi ve yakında düğmeleri, görev ödülü, HUD metinleri, bölge bildirimi, ekran akışı |
-| catalog | koşucu katalogu, altınla satın alma, seçim, kayıt, geçersiz indeks |
-| frame | kare hızı sınırı (Low 30, Medium/High 60 FPS), bekleme hesabı |
-| pbr | GGX dağılımı, Fresnel, ortam kapanması, su yansıması, materyal yüzey tablosu |
-
-Son çalıştırma (Linux g++ 13.3, uyarılar hata): **12/12 geçti** (SDL'siz testler).
-
-## Grafik sistemi (yarı gerçekçi 3D)
-
-- **PBR:** `src/render/Pbr.*`. GGX dağılımı, Schlick-GGX geometri, Schlick Fresnel, Lambert difüz, metalik F0 = albedo. Işık: sıcak gün batımı güneşi + sıcak-soğuk ortam ışığı (`defaultLight`). Materyal yüzey tablosu (`pbrOf`): taş, ahşap, kumaş, pirinç, bakır, altın, su. Tüm değerler CPU'da köşe başına hesaplanır; fragment shader yalnızca sis uygular.
-- **Ortam kapanması (AO):** yükseklikten türetilen basit yaklaşım (`aoFromHeight`). Gerçek gölge haritası **yoktur**; yalnızca karakter altındaki blob gölge vardır.
-- **Su:** durgun su yüzeyi, Fresnel gökyüzü yansıması. Dalga animasyonu ve yüzme efektleri mevcut.
-- **GLB:** materyal metalik ve pürüzlülük değerleri PBR'a aktarılır (`glbSurface`). Doku (PNG/JPG) ve normal map çözülmez; yalnızca sabit değerler kullanılır.
-- **Kalite:** Low'da ortam kapanması ve su yansıması kapalı (`pbrDetail=false`); Medium ve High'da açık. Balık, dalga ve kuyruk detayları da kalite ayarına bağlıdır.
-- **Test edildi:** `pbr_test` (GGX tepe/yayılma, Fresnel açı bağımlılığı, enerji ve [0,1] sınırları, metalik difüz bastırma, AO, su yansıması, materyal tablosu).
-- **Test edilmedi / eksik:** ekran görünümü; Android ve Windows FPS ve bellek ölçümü (köşe başına PBR hesabı mobilde maliyetli olabilir); gerçek gölge haritası; normal map ve doku; gerçek model yok.
-- **Blender:** `tools/blender/export_runner_glb.py` karakter dışa aktarma betiği hazırdır; **Blender'da çalıştırılmadı** ve henüz `runner.glb` üretilmedi.
-
-## Derleme denetimi (SDL3 olmadan)
-
-`main.cpp` ve `Renderer.cpp` gerçek SDL3 başlıkları olmadan derlenemez. `tools/sdl_stub/` içindeki stub ile yalnızca C++ sözdizimi ve tipler denetlenebilir:
-
-```
-g++ -std=c++17 -Wall -Wextra -Werror -fsyntax-only -Isrc -Itools/sdl_stub src/main.cpp
-g++ -std=c++17 -Wall -Wextra -Werror -fsyntax-only -Isrc -Itools/sdl_stub src/render/Renderer.cpp
+```bash
+bash tools/test.sh
 ```
 
-Son çalıştırma: **ikisi de hatasız.** Bu, SDL3 API'sinin doğruluğunu veya gerçek bağlantıyı (link) kanıtlamaz.
+13 test programı çalıştırır, ardından ana döngü/render/ses için SDL stub'ıyla C++ sözdizimi kontrolü yapar. Upgrade testi 500 tohum × 6 mesafede güvenli engel aralığı/şeridi, çatı zıplaması, kalkan, görev ve kayıt kurtarmayı doğrular. Stub denetimi gerçek Android bağlantısının yerine geçmez.
 
-## Windows 10 / 11 — derleme ve çalıştırma
+### Android APK
 
-Gereksinimler: Visual Studio 2022 (C++ masaüstü geliştirme), CMake 3.21+, Git, SDL3.
-SDL3 bulunamazsa CMake şu mesajla durur: "SDL3 bulunamadı" ve iki çözüm yolunu (SDL3_DIR veya `-DURFA_FETCH_SDL3=ON`) gösterir.
+GitHub Actions'ta **Urfa Kosusu Android APK** iş akışı main push'ında çalışır; başarılı koşunun Artifacts bölümünde `Urfa-Kosusu-APK` paketi bulunur. Yerelde JDK 17, Gradle 8.7, SDK 34, NDK 26.1.10909125, CMake 3.22.1 gerekir:
 
-SDL3 (örnek sürüm; güncel sürümü https://github.com/libsdl-org/SDL/releases üzerinden doğrulayın):
-```powershell
-git clone --branch release-3.2.0 https://github.com/libsdl-org/SDL.git C:\sdk\SDL
-cmake -S C:\sdk\SDL -B C:\sdk\SDL\build -A x64 -DCMAKE_INSTALL_PREFIX=C:\sdk\SDL3
-cmake --build C:\sdk\SDL\build --config Release
-cmake --install C:\sdk\SDL\build --config Release
-setx SDL3_DIR "C:\sdk\SDL3\lib\cmake\SDL3"
+```bash
+gradle -p android assembleDebug
 ```
-(`setx` sonrası yeni terminal açın.) Alternatif: `cmake -B build ... -DURFA_FETCH_SDL3=ON` ile ağdan indirme.
 
-Proje:
-```powershell
-cd urfa-kosusu
-cmake -B build -G "Visual Studio 17 2022" -A x64
-cmake --build build --config Release
-ctest --test-dir build -C Release
-cd build\Release
-.\urfa_kosusu.exe
-```
-`SDL3.dll` ve `assets\` çıktı dizinine POST_BUILD ile kopyalanır. Çalıştırmadan önce bu adımların hatasız tamamlandığını kontrol edin; bu ortamda çalıştırılmadı.
+Depodaki SDL3 kaynağı kullanılır; aynı dizine tekrar klonlanmaz. SDL örnek Android projesinin kullanılmayan Gradle wrapper JAR'ı kaldırılmıştır; ana Gradle doğrulaması açık kalır.
 
-Kontroller (PC): sol/sağ ok şerit; yukarı veya boşluk zıplama (suda kulaç); aşağı kayma; ESC veya P duraklatma; R yeniden başlatma; fare tıklaması ve sürükleme dokunmayla aynı işlevi görür.
+### Cihaz kabul testleri (ayrıca yapılmalı)
 
-## Android — derleme ve APK (Windows 10/11)
+- Düşük, orta, yüksek kalite ve pil tasarrufu: 15 dakika koşu; FPS, dokunma gecikmesi, sıcaklık ve pil ölçümü.
+- Dört kaydırma yönü, su/çatı geçişi, farklı koşucular ve gerçek ekran oranlarında menüler; ses ve müzik sürgüleri.
+- Ölüm, yeniden başlatma, arka plana alma, yeniden açma, satın alma, bozuk dosya/yedekten kurtarma.
+- Bilinen sınırlar: gerçek karakter rig/modeli ile kumaş fiziği, cascade shadow map, gerçek cubemap/planar reflection ve tam ekran post-processing yok; shader ve prosedürel geometri kullanılıyor. Fiziksel telefonda performans ve görünüm ayrıca doğrulanmalı.
 
-Gereksinimler: Android Studio (güncel), SDK Platform 34, Build-Tools, **NDK 26.1.10909125**, **CMake 3.22.1**.
+## Kültürel çerçeve ve kaynaklar
 
-1. SDL3 kaynağını proje içine koyun (Git'te yok). Gradle ve CMake bu konumu kullanır; kopyalama gerekmez:
-   ```powershell
-   git clone --branch release-3.2.0 https://github.com/libsdl-org/SDL.git third_party\SDL
-   ```
-   Java kaynakları (`org.libsdl.app.SDLActivity`) `third_party\SDL\android-project\app\src\main\java` içinden Gradle'a eklenir. Kaynak yoksa CMake ve Gradle açık bir hata mesajıyla durur.
-2. Gradle wrapper (`gradlew`) depoda yok. Android Studio ile `android` klasörünü açın (wrapper'ı kendisi oluşturur). Komut satırı için Gradle 8.7 kurulu olmalı: `cd android` ve `gradle wrapper --gradle-version 8.7`.
-4. Derleme: `cd android` ve `.\gradlew.bat assembleDebug`. Çıktı: `android\app\build\outputs\apk\debug\app-debug.apk`.
-5. Kurulum: USB hata ayıklama açık, `adb install -r app-debug.apk`.
+Oyun gerçek yerlerin birebir rekonstrüksiyonu değil, saygılı kurgusal bir parkurdur. Balıklıgöl balıklarının kutsal kabul edilmesi yerel inanışa dayanır; balıklar ödül veya engel değildir. Koleksiyon nesneleri gerçek eser değil, temsilî hatıralardır.
 
-Varlık yolları tutarlıdır: kod `models/runner.glb` gibi `assets/` köküne göre yol kullanır. Masaüstünde dosya çalıştırılabilir dosyanın yanındaki `assets\` klasöründen (SDL_GetBasePath), Android'de APK içindeki `assets/` kökünden (`AAssetManager`, JNI, `src/platform/Assets.cpp`) okunur. Gradle `assets.srcDirs = ['../../assets']` ile klasörü APK'ya ekler; `README.md` ve `.py` dosyaları hariç tutulur.
-
-**Gerçek model ve ses dosyaları henüz yoktur.** `assets/models/runner.glb` dosyası bulunmadığı için karakter geometrik yedek olarak çizilir. Ses dosyası yoktur ve ses sistemi uygulanmamıştır. Manifest: yatay ekran (`landscape`), paket `com.urfakosusu.game`, ABI `arm64-v8a`, OpenGL ES 3.0 ve dokunmatik ekran zorunlu. Arayüz düzenleri dikey tasarlandı; yatay yerleşim ekranda henüz doğrulanmadı.
-
-**Bu adımların hiçbiri bu ortamda çalıştırılmadı.** Olası sorunlar: SDL sürüm uyumsuzluğu, SDL Java kaynaklarının eksikliği, NDK/AGP/Gradle sürüm eşleşmesi, `androidResources.ignoreAssetsPattern` sözdiziminin AGP sürümünüzle uyumu, JNI çağrılarının (`SDL_GetAndroidActivity`, `SDL_GetAndroidJNIEnv`) SDL sürümüyle uyumu.
-
-## Bilinen eksikler ve sınırlamalar
-
-- HUD metinleri bitmap fonttur; her yatay dolu piksel bir kutu olarak çizilir, bu çizim çağrısı sayısını artırır. Büyük metinler ve yoğun menüler mobil cihazda kare hızını düşürebilir (ölçülmedi).
-- Küçük harfler büyük harfle gösterilir; font yalnızca büyük harf Türkçe glifleri içerir. Glif biçimleri yaklaşık.
-- Gerçek karakter modeli yok; kod geometrik karakteri kullanır.
-- Gölge haritası, materyal shader'ı (taş/ahşap/kumaş/bakır/su için yansıma ve pürüzlülük), ses ve efekt yok.
-- Balıklıgöl evleri henüz çeşitlendirilmedi; bölgelere özel hareket farkı yok (yalnızca görünüm).
-- Çatıya tırmanma animasyonu yok; yükseklik yumuşakça değişir.
-- Kamera ve HUD'un ekrandaki yumuşaklığı, dokunmatik kontrollerin telefonda davranışı ve kalite ayarlarının kare hızı etkisi **test edilmedi**.
-- Windows ve Android çalışma zamanı **test edilmedi**; APK üretilmedi.
-- GitHub'a yükleme yapılmadı.
+- Şanlıurfa Valiliği: Balıklıgöl ve Hz. İbrahim ile ilişkilendirilen yerel anlatı — https://www.sanliurfa.gov.tr/balikligol2
+- UNESCO Dünya Mirası: Göbekli Tepe, T biçimli anıtsal sütunlar — https://whc.unesco.org/en/list/1572
+- Urfa Kültür Atlası: Harran konik kubbeli evlerinin yapım tekniği — https://www.urfakulturatlasi.com.tr/sokum/detay/halk-mimarisi-urunu-konik-kubbeli-harran-evlerinin-yapim-teknigi-wp8087

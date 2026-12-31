@@ -1,6 +1,9 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <cmath>
+#include <algorithm>
+#include <ctime>
+#include "audio/AudioManager.h"
 #include <cstdint>
 #include <cstdio>
 #include <string>
@@ -58,6 +61,7 @@ int clipFor(const Runner& r, Pose p) {
     case Pose::Jump: return r.clipJump;
     case Pose::Slide: return r.clipSlide;
     case Pose::Swim: return r.clipSwim;
+    case Pose::Fall: return -1;
   }
   return -1;
 }
@@ -87,19 +91,26 @@ void drawWorld(Renderer& r, float z, float t, std::vector<Prim>& scratch, const 
       buildPoolFish(i, t, scratch);
       buildPoolFishTails(i, t, scratch);
     }
-    if (q.waves) buildPoolWaves(i, t, scratch);  // su yüzeyi dalgası (base su kutusunun üstünde)
+    // Water is animated in the GPU shader, without disconnected wave tiles.
+    (void)q.waves;  // su yüzeyi dalgası (base su kutusunun üstünde)
   }
   for (const auto& p : scratch) {
     r.setSurface(pbrOf(p.mat));
-    r.box(p.center, p.half, colorOf(p.mat));
+    const Color color = colorOf(p.mat);
+    switch(p.shape) {
+      case PrimShape::Arch: r.arch(p.center,p.half.x,p.half.z,p.half.y,color,q.meshDetail?12:8); break;
+      case PrimShape::Cone: r.cone(p.center,p.half,color,q.meshDetail?12:8); break;
+      case PrimShape::Sphere: r.ellipsoid(p.center,p.half,0.0f,color,q.meshDetail?10:6); break;
+      case PrimShape::Box: r.box(p.center,p.half,color); break;
+    }
   }
 }
 
 void drawPlayer(Renderer& r, const GameLogic& g, float t, const Runner& runner,
-                std::vector<SkinnedTri>& skin, CharacterAnimator& anim, float dt) {
+                std::vector<SkinnedTri>& skin, CharacterAnimator& anim, float dt, int character, int outfit, float deathAge, int detail) {
   const float x = g.runnerX(), y = g.runnerY(), z = g.runnerZ();
   Pose pose = Pose::Run;
-  if (g.isDead()) pose = Pose::Idle;
+  if (g.isDead()) pose = Pose::Fall;
   else if (g.airborne() && y > 0.01f) pose = Pose::Jump;
   else if (g.inWater()) pose = Pose::Swim;
   else if (g.isSliding()) pose = Pose::Slide;
@@ -108,11 +119,11 @@ void drawPlayer(Renderer& r, const GameLogic& g, float t, const Runner& runner,
   const float sup = g.supportAt(z);
   const float base = sup > kNoFloor * 0.5f ? sup : 0.0f;
   const float rel = y - base;
-  const float rootDy = pose == Pose::Jump ? 0.0f : rel;
+  const float rootDy = pose == Pose::Jump ? 0.0f : (pose == Pose::Fall ? std::max(-0.12f,rel*(1.0f-deathAge)) : rel);
   r.setSurface(pbrOf(Material::Shadow));
-  r.box({x, base + 0.01f, z}, {0.5f, 0.01f, 0.4f}, colorOf(Material::Shadow));
+  if(!g.inWater()) r.ellipsoid({x, base + 0.015f, z}, {0.50f, 0.018f, 0.42f},0,colorOf(Material::Shadow),10);
 
-  if (runner.ok) {
+  if (runner.ok && pose != Pose::Swim && pose != Pose::Fall && clipFor(runner,pose)>=0 && character==0 && outfit==0) {
     const int clip = clipFor(runner, pose);
     const float dur = (clip >= 0 && runner.model.clips[clip].duration > 0.0f)
                           ? runner.model.clips[clip].duration : 1.0f;
@@ -129,10 +140,10 @@ void drawPlayer(Renderer& r, const GameLogic& g, float t, const Runner& runner,
   }
 
   anim.setPose(pose);  // oyun durumu -> poz; geçişler animatörde yumuşatılır
-  anim.update(dt);
+  anim.update(pose == Pose::Fall ? dt*0.34f : dt);
   const float wl = g.waterLevel();
-  if (wl > 0.02f && wl < 0.98f) {  // su geçişi: etrafa sıçrama damlaları
-    for (int k = 0; k < 6; ++k) {
+  if (wl > 0.02f && !g.isDead()) {  // su geçişi: etrafa sıçrama damlaları
+    for (int k = 0; k < (detail==0?3:8); ++k) {
       const float a = static_cast<float>(k) * 1.05f + t * 7.0f;
       const float rad = 0.7f + 0.3f * std::sin(t * 9.0f + static_cast<float>(k));
       const float hgt = 0.05f + 0.35f * std::fabs(std::sin(t * 8.0f + static_cast<float>(k)));
@@ -143,9 +154,25 @@ void drawPlayer(Renderer& r, const GameLogic& g, float t, const Runner& runner,
   }
   // Kulaç: suda faz zamana göre; karada adım mesafeye göre
   const float phase = g.inWater() ? t * 6.0f : z * 0.9f;
+  int index=0;
   for (const Part& p : anim.build(phase, rel)) {
     r.setSurface(pbrOf(p.mat));
-    r.obox({x + p.center.x, p.center.y + base + rootDy, z + p.center.z}, p.half, p.pitch, colorOf(p.mat));
+    Color col=colorOf(p.mat);
+    if (p.mat == Material::Vest && character==1) col={0.10f,0.40f,0.43f};
+    if (p.mat == Material::Vest && character==2) col={0.19f,0.14f,0.11f};
+    if (p.mat == Material::Sash && (outfit==1 || (outfit==0 && character==1))) col={0.05f,0.54f,0.46f};
+    if (p.mat == Material::Sash && outfit==2) col={0.80f,0.09f,0.08f};
+    const Vec3 center{x+p.center.x,p.center.y+base+rootDy,z+p.center.z};
+    float pitch=p.pitch+(index==20?0.24f*std::sin(phase):0.0f);
+    if(index==3 || index==17 || index==18 || index==19 || index==20) r.obox(center,p.half,pitch,col);
+    else r.ellipsoid(center,p.half,pitch,col,detail==0?6:detail==1?8:10);
+    ++index;
+  }
+  if(g.shieldActive() && !g.isDead()) {
+    r.setSurface(pbrOf(Material::Trim));
+    for(int i=0;i<10;++i){float a=0.6283185f*i+t*1.7f;
+      r.ellipsoid({x+std::sin(a)*0.67f,base+0.85f+0.12f*std::sin(t*3+a),z+std::cos(a)*0.67f},
+        {0.055f,0.09f,0.055f},0,{0.20f,0.90f,0.88f},6);}
   }
 }
 
@@ -176,7 +203,7 @@ Material obstacleMaterial(ObstacleKind k, Region r) {
 
 void drawScene(Renderer& r, const GameLogic& g, float t, std::vector<Prim>& scratch,
                const Runner& runner, std::vector<SkinnedTri>& skin, const QualityPreset& q,
-               CharacterAnimator& anim, float dt) {
+               CharacterAnimator& anim, float dt, int character, int outfit, float deathAge, float sparkle) {
   const float z = g.runnerZ();
   r.setSurface(pbrOf(Material::Ground));
   r.box({0.0f, -0.8f, z + 60.0f}, {30.0f, 0.3f, 80.0f}, colorOf(Material::Ground));
@@ -189,16 +216,26 @@ void drawScene(Renderer& r, const GameLogic& g, float t, std::vector<Prim>& scra
     r.setSurface(pbrOf(obstacleMaterial(o.kind, o.region)));
     switch (o.kind) {
       case ObstacleKind::Block:
-        if (o.region == Region::Balikligol)  // yüzen tahta: su seviyesinde, alçak
+        if (g.zoneAt(o.z)==ZoneKind::Swim) {
           r.box({lx, 0.15f, o.z}, {1.0f, 0.15f, 0.6f}, col);
-        else
-          r.box({lx, 1.2f, o.z}, {1.0f, 1.2f, 0.5f}, col);
+          for(float d : {-0.35f,0.35f}) r.box({lx,0.34f,o.z+d},{0.95f,0.055f,0.07f},{0.74f,0.46f,0.21f});
+        } else if(o.region==Region::Carsi || o.region==Region::Balikligol) {
+          r.box({lx,0.78f,o.z},{0.95f,0.75f,0.48f},colorOf(Material::Wood));
+          r.box({lx,1.58f,o.z},{1.03f,0.12f,0.57f},colorOf(Material::StoneDark));
+          for (float d : {-0.49f,0.49f}) r.ellipsoid({lx+d,1.91f,o.z},{0.36f,0.25f,0.37f},0,colorOf(Material::Pepper),8);
+        } else {
+          r.box({lx,1.15f,o.z},{0.95f,1.15f,0.50f},col);
+          r.box({lx,2.32f,o.z},{0.98f,0.12f,0.53f},colorOf(Material::StoneDark));
+        }
         break;
       case ObstacleKind::Hurdle:
-        r.box({lx, 0.4f, o.z}, {1.0f, 0.4f, 0.25f}, col);
+        r.box({lx, 0.36f, o.z}, {0.95f, 0.36f, 0.28f}, colorOf(Material::Stone));
+        r.box({lx,0.77f,o.z},{0.98f,0.09f,0.31f},colorOf(Material::StoneDark));
         break;
       case ObstacleKind::Overhead:
-        r.box({lx, 2.0f, o.z}, {1.0f, 0.2f, 0.3f}, col);
+        r.box({lx,1.72f,o.z},{0.96f,0.30f,0.3f},colorOf(Material::Awning));
+        r.box({lx-0.99f,0.87f,o.z},{0.07f,0.87f,0.25f},colorOf(Material::Wood));
+        r.box({lx+0.99f,0.87f,o.z},{0.07f,0.87f,0.25f},colorOf(Material::Wood));
         break;
     }
   }
@@ -209,11 +246,27 @@ void drawScene(Renderer& r, const GameLogic& g, float t, std::vector<Prim>& scra
   }
   for (const auto& c : g.coins()) {
     if (c.taken || c.z < z - 10.0f || c.z > z + 130.0f) continue;
-    const float bob = 1.0f + 0.15f * std::sin(t * 3.0f + c.z);
+    const float sup=g.supportAt(c.z);
+    const float bob = (sup>1.0f?sup:0.0f) + 0.95f + 0.14f * std::sin(t * 3.0f + c.z);
     r.setSurface(pbrOf(Material::Gold));
-    r.box({GameLogic::laneX(c.lane), bob, c.z}, {0.3f, 0.3f, 0.1f}, colorOf(Material::Gold));
+    r.ellipsoid({GameLogic::laneX(c.lane),bob,c.z},{0.29f,0.31f,0.075f},0,colorOf(Material::Gold),10);
   }
-  drawPlayer(r, g, t, runner, skin, anim, dt);
+  for(const auto& relic:g.relics()) {
+    if(relic.taken || relic.z<z-5 || relic.z>z+110)continue;
+    const float x=GameLogic::laneX(relic.lane);
+    r.setSurface(pbrOf(Material::Trim));
+    r.box({x,0.95f,relic.z},{0.14f,0.38f,0.12f},{0.82f,0.68f,0.38f});
+    r.box({x,1.37f,relic.z},{0.42f,0.13f,0.16f},{0.91f,0.80f,0.55f});
+  }
+  if(sparkle>0.0f) {
+    r.setSurface(pbrOf(Material::Gold));
+    for(int i=0;i<q.particles/4;++i) {
+      float a=i*2.39f; float radius=(1.0f-sparkle/0.35f)*0.65f;
+      r.ellipsoid({g.runnerX()+radius*std::sin(a),g.runnerY()+1.4f+radius*std::cos(a),z+radius*std::sin(a*0.6f)},
+           {0.055f,0.055f,0.055f},0,colorOf(Material::Gold),6);
+    }
+  }
+  drawPlayer(r, g, t, runner, skin, anim, dt, character, outfit, deathAge, q.meshDetail);
 }
 
 std::string savePath() {
@@ -225,7 +278,7 @@ std::string savePath() {
 
 RunStats makeRunStats(const GameLogic& g) {
   return {g.score(), g.goldEarned(), static_cast<int>(g.runnerZ()),
-          g.boostsCollected(), g.slidesDone()};
+          g.boostsCollected(), g.slidesDone(), g.jumpsDone(), g.poolMeters(), g.castleMeters(), g.relicMask()};
 }
 // ---- Metin ve düğme çizimi (bitmap font, dikdörtgen olarak) ----
 std::vector<ui::TextQuad> gQuads;
@@ -247,8 +300,8 @@ void drawRect(Renderer& r, float x, float y, float w, float h, Color c) {
 
 const Color kCream{0.98f, 0.93f, 0.82f};
 const Color kGold{1.00f, 0.80f, 0.20f};
-const Color kPanel{0.12f, 0.09f, 0.07f};
-const Color kAccent{0.66f, 0.18f, 0.12f};
+const Color kPanel{0.07f, 0.14f, 0.16f};
+const Color kAccent{0.14f, 0.33f, 0.34f};
 const Color kDisabled{0.30f, 0.28f, 0.26f};
 
 // Görev adları (kimlik -> Türkçe metin)
@@ -257,12 +310,18 @@ const char* missionTitle(const std::string& id) {
   if (id == "distance_1000") return "1000 METRE KOŞ";
   if (id == "boost_3") return "3 ÇİĞ KÖFTE TOPLA";
   if (id == "slide_20") return "20 KEZ KAY";
+  if (id == "castle_500") return "KALEDE 500 M KOŞ";
+  if (id == "daily_gold") return "GÜNLÜK: 100 ALTIN";
+  if (id == "daily_jump") return "GÜNLÜK: 3 ZIPLA";
+  if (id == "daily_pool") return "GÜNLÜK: GÖLDE 500 M";
   return "GÖREV";
 }
 
 void drawButton(Renderer& r, const ui::Button& b, Color panel, const char* tag) {
-  drawRect(r, b.x, b.y, b.w, b.h, b.enabled ? panel : kDisabled);
-  drawTextCentered(r, b.label, b.x + b.w * 0.5f, b.y + b.h * 0.5f - 14.0f, 4.0f,
+  drawRect(r,b.x,b.y,b.w,b.h,b.enabled?kGold:kDisabled);
+  const Color fill=b.enabled?panel:(std::string(b.label)=="ALTIN YETERSİZ"?Color{0.35f,0.12f,0.12f}:kDisabled);
+  drawRect(r,b.x+2,b.y+2,b.w-4,b.h-4,fill);
+  drawTextCentered(r, b.label, b.x + b.w * 0.5f, b.y + b.h * 0.5f - 11.0f, std::min(3.2f,(b.w-14.0f)/std::max(1.0f,ui::textWidth(b.label,1.0f))),
                    b.enabled ? kCream : Color{0.6f, 0.58f, 0.56f});
   if (tag) drawText(r, tag, b.x + b.w - ui::textWidth(tag, 1.5f) - 8.0f, b.y + b.h - 12.0f, 1.5f, kGold);
 }
@@ -270,7 +329,7 @@ void drawButton(Renderer& r, const ui::Button& b, Color panel, const char* tag) 
 }  // namespace
 
 int main(int, char**) {
-  if (!SDL_Init(SDL_INIT_VIDEO)) {
+  if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
     std::fprintf(stderr, "SDL_Init hata: %s\n", SDL_GetError());
     return 1;
   }
@@ -287,7 +346,7 @@ int main(int, char**) {
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
 #endif
 
-  SDL_Window* window = SDL_CreateWindow("URFA KOSUSU", 540, 960,
+  SDL_Window* window = SDL_CreateWindow("URFA KOŞUSU", 540, 960,
                                         SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
   if (!window) {
     std::fprintf(stderr, "Pencere hata: %s\n", SDL_GetError());
@@ -314,8 +373,11 @@ int main(int, char**) {
   // Kayıt
   const std::string savefile = savePath();
   SaveData save = defaultSave();
-  std::string savedText;
-  if (readTextFile(savefile, savedText)) deserialize(savedText, save);
+  loadProgress(savefile, save);
+  if(!isRunnerOwned(save,save.selectedRunner)) save.selectedRunner=0;
+  if(!(save.ownedOutfits & (1u << save.selectedOutfit))) save.selectedOutfit=0;
+  refreshDaily(save,static_cast<int>(std::time(nullptr)/86400));
+  AudioManager audio; audio.init();
 
   Runner runner;
   loadRunner(runner);
@@ -333,7 +395,11 @@ int main(int, char**) {
 
   bool running = true;
   bool appPaused = false;  // uygulama arka planda
-  bool pointerDown = false;
+  bool pointerDown = false, swipeUsed=false;
+  SDL_FingerID activeFinger=0;
+  float deathAge=0.0f, accumulator=0.0f, sparkle=0.0f, transition=0.0f;
+  int lastCoins=0,lastJumps=0,lastSlides=0; bool wasSwimming=false, runRecorded=false;
+  unsigned lastRelics=0;
   float px0 = 0.0f, py0 = 0.0f;
   float elapsed = 0.0f;
   float splashLeft = 1.6f;
@@ -343,11 +409,16 @@ int main(int, char**) {
   int frame = 0;
   char title[128];
 
-  auto savePathNow = [&]() { writeTextFile(savefile, serialize(save)); };
+  auto savePathNow = [&]() { if(!saveProgress(savefile,save)) banner.show("KAYIT HATASI"); };
   auto startRun = [&]() {
-    game.reset();
+    game = GameLogic(static_cast<uint32_t>(SDL_GetTicksNS()));
+    anim=CharacterAnimator{};camRig=CameraRig{};deathAge=0;accumulator=0;sparkle=0;lastCoins=lastJumps=lastSlides=0;lastRelics=0;wasSwimming=false;runRecorded=false;
+    refreshDaily(save,static_cast<int>(std::time(nullptr)/86400));
     const RunnerSpec& rs = selectedRunner(save);
-    game.setRunnerModifiers(rs.speedMul, rs.coinMul);
+    game.setRunnerModifiers(rs.speedMul,rs.coinMul,rs.jumpMul,rs.swimMul,rs.armor,1.0f+0.15f*save.boostLevel);
+    game.setOwnedRelics(save.relicMask);
+    audio.setRegion(0);
+    banner.show("KAYDIR VE KOŞ");
     lastRegion = -1;
     flow.go(Screen::Playing);
   };
@@ -359,7 +430,7 @@ int main(int, char**) {
   // Dokunma: önce ekrana göre düğmeler; oyunda kaydırma
   auto pointerUp = [&](float x, float y) {
     const float dx = x - px0, dy = y - py0;
-    const bool tap = std::fabs(dx) < 40.0f && std::fabs(dy) < 40.0f;
+    const bool tap = std::fabs(dx) < 33.0f && std::fabs(dy) < 33.0f;
     switch (flow.current()) {
       case Screen::Splash:
         flow.go(Screen::MainMenu);
@@ -385,7 +456,7 @@ int main(int, char**) {
         const ui::MenuId id = ui::hitMenu(mb, x, y);
         const int idx = static_cast<int>(id) - static_cast<int>(ui::MenuId::ClaimBase);
         if (idx >= 0 && idx < static_cast<int>(save.missions.size())) {
-          if (claimMission(save, save.missions[idx].id)) savePathNow();
+          if (claimMission(save, save.missions[idx].id)) { savePathNow(); banner.show("ÖDÜL ALINDI"); audio.cue(SoundCue::Coin); }
         }
         return;
       }
@@ -396,7 +467,10 @@ int main(int, char**) {
         if (id == ui::MenuId::QualityLow) save.quality = Quality::Low;
         else if (id == ui::MenuId::QualityMedium) save.quality = Quality::Medium;
         else if (id == ui::MenuId::QualityHigh) save.quality = Quality::High;
-        if (id != ui::MenuId::None) savePathNow();
+        if(y>=H*0.61f && y<=H*0.65f) save.musicVolume=std::clamp(static_cast<int>((x-W*.16f)/(W*.68f)*100),0,100);
+        if(y>=H*0.73f && y<=H*0.77f) save.effectsVolume=std::clamp(static_cast<int>((x-W*.16f)/(W*.68f)*100),0,100);
+        if(y>=H*0.81f && y<=H*0.86f)save.batterySaver=!save.batterySaver;
+        savePathNow();
         return;
       }
       case Screen::Characters: {
@@ -404,13 +478,17 @@ int main(int, char**) {
         const ui::MenuId id = ui::hitMenu(ui::layoutRunners(save, W, H), x, y);
         const int idx = static_cast<int>(id) - static_cast<int>(ui::MenuId::RunnerBase);
         if (idx >= 0 && idx < runnerCount() && selectRunner(save, idx)) savePathNow();
+        if(y>=H*.77f && y<=H*.83f){for(int n=1,first=save.selectedOutfit;n<=3;++n)if(selectOutfit(save,(first+n)%3))break; savePathNow();}
         return;
       }
       case Screen::Shop: {
         if (ui::hitMenu(ui::layoutBack(W, H), x, y) == ui::MenuId::Back) { toMenu(); return; }
         const ui::MenuId id = ui::hitMenu(ui::layoutShop(save, W, H), x, y);
         const int idx = static_cast<int>(id) - static_cast<int>(ui::MenuId::BuyBase);
-        if (idx >= 0 && idx < runnerCount() && buyRunner(save, idx)) savePathNow();
+        if (idx>=0 && idx<runnerCount() && buyRunner(save,idx)){savePathNow();banner.show("SATIN ALINDI");audio.cue(SoundCue::Coin);}
+        if(y>=H*.62f && y<=H*.68f){if(buyOutfit(save,1)){selectOutfit(save,1);savePathNow();banner.show("KUŞAK ALINDI");}else banner.show("SAHİP VEYA ALTIN YETERSİZ");}
+        if(y>=H*.70f && y<=H*.76f){if(buyOutfit(save,2)){selectOutfit(save,2);savePathNow();banner.show("KUŞAK ALINDI");}else banner.show("SAHİP VEYA ALTIN YETERSİZ");}
+        if(y>=H*.78f && y<=H*.84f){if(buyBoostUpgrade(save)){savePathNow();banner.show("GÜÇ YÜKSELTİLDİ");}else banner.show("ALTIN YETERSİZ VEYA TAM");}
         return;
       }
       case Screen::Collection: {
@@ -422,13 +500,14 @@ int main(int, char**) {
         return;
       }
       case Screen::Playing: {
-        if (hitButton(hudRects, x, y) == ButtonId::Pause) {
+        if (game.isDead()) return;
+        if (tap && hitButton(hudRects, x, y) == ButtonId::Pause) {
           game.togglePause();
           flow.go(Screen::Paused);
           return;
         }
-        if (tap) return;
-        game.onSwipe(dx, dy);
+        if (tap || swipeUsed) return;
+        game.onSwipe(dx*1.3f, dy*1.3f);
         return;
       }
       case Screen::Paused: {
@@ -449,12 +528,19 @@ int main(int, char**) {
     }
   };
 
+  auto swipeMotion=[&](float x,float y){
+    if(!pointerDown||swipeUsed||flow.current()!=Screen::Playing||game.isDead()) return;
+    const float dx=x-px0, dy=y-py0;
+    if(std::max(std::fabs(dx),std::fabs(dy))>=33.0f){
+      game.onSwipe(dx*1.3f,dy*1.3f);swipeUsed=true;
+    }
+  };
   while (running) {
     const Uint64 frameStart = SDL_GetTicksNS();
     int w = 0, h = 0;
     SDL_GetWindowSizeInPixels(window, &w, &h);
-    W = static_cast<float>(w);
-    H = static_cast<float>(h);
+    W = 540.0f;
+    H = std::clamp(540.0f*static_cast<float>(h)/std::max(1,w),720.0f,1400.0f);
 
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
@@ -464,17 +550,18 @@ int main(int, char**) {
           running = false;
           break;
         case SDL_EVENT_WILL_ENTER_BACKGROUND:
-          appPaused = true;
+          appPaused = true; pointerDown=false; audio.pause(true); savePathNow();
+          if (cur==Screen::Playing&&!game.isDead()){game.togglePause();flow.go(Screen::Paused);}
           break;
         case SDL_EVENT_DID_ENTER_FOREGROUND:
           // GL bağlamı arka planda kaybolmuş olabilir: nesneleri yeniden kur.
-          appPaused = false;
+          appPaused = false; audio.pause(false);
           last = SDL_GetTicksNS();
           if (!renderer.init()) running = false;
           break;
         case SDL_EVENT_KEY_DOWN: {
           const SDL_Keycode k = e.key.key;
-          if (cur == Screen::Playing) {
+          if (cur == Screen::Playing && !game.isDead()) {
             if (k == SDLK_LEFT) game.onMoveLeft();
             else if (k == SDLK_RIGHT) game.onMoveRight();
             else if (k == SDLK_UP || k == SDLK_SPACE) game.onJump();
@@ -492,24 +579,28 @@ int main(int, char**) {
           break;
         }
         case SDL_EVENT_FINGER_DOWN:
-          pointerDown = true;
-          px0 = e.tfinger.x * W;
-          py0 = e.tfinger.y * H;
+          if(pointerDown)break;
+          pointerDown=true;swipeUsed=false;activeFinger=e.tfinger.fingerID;
+          px0=e.tfinger.x*W;py0=e.tfinger.y*H;
+          break;
+        case SDL_EVENT_FINGER_MOTION:
+          if(activeFinger==e.tfinger.fingerID)swipeMotion(e.tfinger.x*W,e.tfinger.y*H);
           break;
         case SDL_EVENT_FINGER_UP:
-          if (pointerDown) pointerUp(e.tfinger.x * W, e.tfinger.y * H);
-          pointerDown = false;
+          if(activeFinger!=e.tfinger.fingerID)break;
+          if(pointerDown&&!swipeUsed)pointerUp(e.tfinger.x*W,e.tfinger.y*H);
+          pointerDown=false;
           break;
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
           // Dokunmadan üretilen fare olaylarını yoksay (çift işlemeyi önler)
           if (e.button.which == SDL_TOUCH_MOUSEID) break;
-          pointerDown = true;
-          px0 = e.button.x;
-          py0 = e.button.y;
+          pointerDown = true; swipeUsed=false;
+          px0 = e.button.x*W/std::max(1,w);
+          py0 = e.button.y*H/std::max(1,h);
           break;
         case SDL_EVENT_MOUSE_BUTTON_UP:
           if (e.button.which == SDL_TOUCH_MOUSEID) break;
-          if (pointerDown) pointerUp(e.button.x, e.button.y);
+          if (pointerDown&&!swipeUsed) pointerUp(e.button.x*W/std::max(1,w), e.button.y*H/std::max(1,h));
           pointerDown = false;
           break;
         default:
@@ -522,7 +613,7 @@ int main(int, char**) {
       continue;
     }
     const Uint64 now = SDL_GetTicksNS();
-    const float dt = static_cast<float>(now - last) * 1e-9f;
+    const float dt = std::clamp(static_cast<float>(now-last)*1e-9f,0.0f,0.12f);
     last = now;
     elapsed += dt;
     banner.update(dt);
@@ -534,20 +625,35 @@ int main(int, char**) {
       if (splashLeft <= 0.0f) flow.go(Screen::MainMenu);
     }
     if (cur == Screen::Playing) {
-      game.update(dt);
-      if (game.isDead()) {  // ölüm: koşu sonucu kaydı (bir kez), ölüm ekranı
-        applyRun(save, makeRunStats(game));
-        savePathNow();
-        flow.go(Screen::GameOver);
+      if(!game.isDead()) {
+        accumulator+=dt;
+        constexpr float step=1.0f/120.0f;
+        while(accumulator>=step&&!game.isDead()){game.update(step);accumulator-=step;}
       }
-      const int region = static_cast<int>(regionOf(chunkAt(game.runnerZ())));
-      if (region != lastRegion) {
-        if (lastRegion >= 0) banner.show(regionName(static_cast<Region>(region)));
-        lastRegion = region;
+      if(game.coinsCollected()>lastCoins){audio.cue(SoundCue::Coin);lastCoins=game.coinsCollected();sparkle=0.35f;}
+      if(game.jumpsDone()>lastJumps){audio.cue(SoundCue::Jump);lastJumps=game.jumpsDone();}
+      if(game.slidesDone()>lastSlides){audio.cue(SoundCue::Slide);lastSlides=game.slidesDone();}
+      if(game.inWater()!=wasSwimming){audio.cue(SoundCue::Splash);wasSwimming=game.inWater();}
+      if(game.relicMask()!=lastRelics){lastRelics=game.relicMask();banner.show("YENİ HATIRA!");audio.cue(SoundCue::Coin);}
+      if (game.isDead()) {
+        if(!runRecorded) {
+          audio.cue(SoundCue::Hit);applyRun(save,makeRunStats(game));savePathNow();runRecorded=true;
+        }
+        deathAge+=dt;
+        if(deathAge>=1.0f)flow.go(Screen::GameOver);
+      }
+      const int region=static_cast<int>(regionOf(chunkAt(game.runnerZ())));
+      if(region!=lastRegion) {
+        if(lastRegion>=0){banner.show(regionName(static_cast<Region>(region)));transition=1.0f;}
+        audio.setRegion(region);lastRegion=region;
       }
     }
+    sparkle=std::max(0.0f,sparkle-dt);
+    transition=std::max(0.0f,transition-dt);
+    audio.setVolumes(save.musicVolume,save.effectsVolume);audio.update();
     const QualityPreset preset = presetFor(save.quality);
     renderer.setDetail(preset.pbrDetail);
+    renderer.setAtmosphere(elapsed,preset.fogFar);
     menuButtons = ui::layoutMainMenu(W, H);
 
     // Çizim: dünya ekranları 3D sahne + HUD; menüler düz arka plan
@@ -559,15 +665,22 @@ int main(int, char**) {
       CameraInput cin{game.runnerX(), game.runnerY(), game.runnerZ(), game.waterLevel(),
                       (sup > kNoFloor * 0.5f && sup > 1.0f) ? 1.0f : 0.0f};
       updateCamera(camRig, cin, dt);
-      renderer.beginFrame(camRig.eye, camRig.target, Color{0.98f, 0.76f, 0.50f});
-      drawScene(renderer, game, elapsed, scratch, runner, skinScratch, preset, anim, dt);
+      Color sky{0.72f,0.67f,0.57f};
+      if(lastRegion==0)sky={0.49f,0.70f,0.77f};
+      if(lastRegion==2)sky={0.54f,0.58f,0.67f};
+      if(lastRegion==4)sky={0.91f,0.68f,0.42f};
+      if(transition>0.0f){float v=transition*0.5f;sky={sky.r*(1-v)+0.92f*v,sky.g*(1-v)+0.52f*v,sky.b*(1-v)+0.26f*v};}
+      renderer.beginFrame(camRig.eye,camRig.target,sky);
+      drawScene(renderer,game,elapsed,scratch,runner,skinScratch,preset,anim,
+        now2==Screen::Paused?0.0f:(game.isDead()&&deathAge<0.25f?dt*0.35f:dt),
+        save.selectedRunner,save.selectedOutfit,deathAge,sparkle);
     } else {
-      renderer.beginFrame(Vec3{0.0f, 0.0f, 0.0f}, Vec3{0.0f, 0.0f, 1.0f}, Color{0.36f, 0.20f, 0.12f});
+      renderer.beginFrame(Vec3{0.0f, 0.0f, 0.0f}, Vec3{0.0f, 0.0f, 1.0f}, Color{0.075f,0.17f,0.18f});
     }
     renderer.endFrame();
 
     // Arayüz katmanı
-    renderer.beginOverlay(w, h);
+    renderer.beginOverlay(static_cast<int>(W),static_cast<int>(H));
     if (now2 == Screen::Splash) {
       drawRect(renderer, 0, H * 0.25f, W, H * 0.3f, kPanel);
       drawTextCentered(renderer, ui::kTitle, W * 0.5f, H * 0.32f, 6.0f, kGold);
@@ -577,17 +690,20 @@ int main(int, char**) {
       drawTextCentered(renderer, ui::kTitle, W * 0.5f, H * 0.12f, 6.0f, kGold);
       drawTextCentered(renderer, ui::kSubtitle, W * 0.5f, H * 0.12f + 52.0f, 3.0f, kCream);
       for (const auto& b : menuButtons) drawButton(renderer, b, kAccent, b.enabled ? nullptr : "YAKINDA");
-      std::snprintf(title, sizeof(title), "REKOR %d", save.highScore);
-      drawTextCentered(renderer, title, W * 0.5f, H * 0.92f, 2.5f, kCream);
+      std::snprintf(title,sizeof(title),"REKOR %d  |  ALTIN %d",save.highScore,save.gold);
+      drawTextCentered(renderer,title,W*.5f,H*.92f,2.4f,kCream);
     } else if (now2 == Screen::Missions) {
       drawTextCentered(renderer, "GÖREVLER", W * 0.5f, H * 0.12f, 4.5f, kGold);
-      float y = H * 0.34f;
+      float y = H * 0.24f;
+      const float missionGap=H*.075f;
       for (size_t i = 0; i < save.missions.size(); ++i) {
         const Mission& m = save.missions[i];
-        drawText(renderer, missionTitle(m.id), W * 0.08f, y, 2.5f, kCream);
+        drawText(renderer, missionTitle(m.id), W * 0.06f, y, 2.0f, kCream);
         std::snprintf(title, sizeof(title), "%d / %d", m.progress, m.target);
-        drawText(renderer, title, W * 0.08f, y + 26.0f, 2.2f, kGold);
-        y += 90.0f;
+        drawText(renderer,title,W*.06f,y+17,1.8f,kGold);
+        drawRect(renderer,W*.06f,y+33,W*.48f,4,kDisabled);
+        drawRect(renderer,W*.06f,y+33,W*.48f*m.progress/std::max(1,m.target),4,kGold);
+        y+=missionGap;
       }
       for (const auto& b : ui::layoutMissions(save, W, H)) drawButton(renderer, b, kAccent, nullptr);
       drawButton(renderer, ui::layoutBack(W, H)[0], kAccent, nullptr);
@@ -598,37 +714,63 @@ int main(int, char**) {
       for (const auto& b : qs) drawButton(renderer, b, kAccent, nullptr);
       const char* cur_q = save.quality == Quality::Low ? "DÜŞÜK" : save.quality == Quality::Medium ? "ORTA" : "YÜKSEK";
       std::snprintf(title, sizeof(title), "SEÇİLİ: %s", cur_q);
-      drawTextCentered(renderer, title, W * 0.5f, H * 0.56f, 2.5f, kGold);
+      drawTextCentered(renderer,title,W*.5f,H*.52f,2.5f,kGold);
+      auto volume=[&](const char* name,int value,float y){
+        std::snprintf(title,sizeof(title),"%s %d%%",name,value);
+        drawTextCentered(renderer,title,W*.5f,y-H*.036f,2.5f,kCream);
+        drawRect(renderer,W*.16f,y,W*.68f,H*.025f,kDisabled);
+        drawRect(renderer,W*.16f,y,W*.68f*value/100.0f,H*.025f,kGold);
+      };
+      volume("MÜZİK",save.musicVolume,H*.62f);volume("EFEKT",save.effectsVolume,H*.74f);
+      drawTextCentered(renderer,save.batterySaver?"PİL TASARRUFU: AÇIK":"PİL TASARRUFU: KAPALI",W*.5f,H*.82f,2.3f,kCream);
       drawButton(renderer, ui::layoutBack(W, H)[0], kAccent, nullptr);
     } else if (now2 == Screen::Characters) {
       drawTextCentered(renderer, "KARAKTERLER", W * 0.5f, H * 0.12f, 4.5f, kGold);
       std::snprintf(title, sizeof(title), "SEÇİLİ: %s", selectedRunner(save).name);
       drawTextCentered(renderer, title, W * 0.5f, H * 0.26f, 2.4f, kCream);
-      for (const auto& b : ui::layoutRunners(save, W, H)) {
-        drawButton(renderer, b, kAccent, nullptr);
+      int i=0;
+      for(const auto& b:ui::layoutRunners(save,W,H)) {
+        const auto& rs=runnerSpec(i);
+        drawButton(renderer,b,i==save.selectedRunner?Color{0.51f,0.36f,0.12f}:kAccent,nullptr);
+        std::snprintf(title,sizeof(title),"HIZ %.2F  ZIPLA %.2F  ALTIN %.2F",rs.speedMul,rs.jumpMul,rs.coinMul);
+        drawTextCentered(renderer,title,W*.5f,b.y+b.h+3,1.7f,kCream);
+        ++i;
       }
+      drawTextCentered(renderer,outfitName(save.selectedOutfit),W*.5f,H*.78f,2.5f,kGold);
+      drawTextCentered(renderer,"KIYAFETİ DEĞİŞTİR",W*.5f,H*.82f,1.8f,kCream);
       drawButton(renderer, ui::layoutBack(W, H)[0], kAccent, nullptr);
     } else if (now2 == Screen::Shop) {
       drawTextCentered(renderer, "MAĞAZA", W * 0.5f, H * 0.12f, 4.5f, kGold);
       std::snprintf(title, sizeof(title), "ALTIN %d", save.gold);
       drawTextCentered(renderer, title, W * 0.5f, H * 0.24f, 2.8f, kCream);
-      std::snprintf(title, sizeof(title), "YÜZÜCÜ %d  -  MUHAFIZ %d ALTIN", runnerSpec(1).cost, runnerSpec(2).cost);
-      drawTextCentered(renderer, title, W * 0.5f, H * 0.84f, 1.8f, kGold);
-      for (const auto& b : ui::layoutShop(save, W, H)) drawButton(renderer, b, kAccent, nullptr);
+      int index=0;
+      for(const auto& b:ui::layoutShop(save,W,H)){
+        drawTextCentered(renderer,runnerSpec(index).name,W*.5f,b.y-17,2.0f,kCream);
+        drawButton(renderer,b,isRunnerOwned(save,index)?Color{0.14f,0.40f,0.22f}:kAccent,nullptr);
+        ++index;
+      }
+      const char* labels[]={ (save.ownedOutfits&2u)?"TURKUAZ KUŞAK - SAHİP":"TURKUAZ KUŞAK - 120 ALTIN",
+                            (save.ownedOutfits&4u)?"KIRMIZI KUŞAK - SAHİP":"KIRMIZI KUŞAK - 160 ALTIN"};
+      for(int i=0;i<2;++i){float yy=H*(.62f+.08f*i);drawRect(renderer,W*.12f,yy,W*.76f,H*.055f,kAccent);drawTextCentered(renderer,labels[i],W*.5f,yy+12,2.0f,kCream);}
+      if(save.boostLevel==3)std::snprintf(title,sizeof(title),"GÜÇ SEVİYESİ 3/3");
+      else std::snprintf(title,sizeof(title),"GÜÇ %d/3 - %d ALTIN",save.boostLevel,boostUpgradeCost(save));
+      drawRect(renderer,W*.12f,H*.78f,W*.76f,H*.055f,kAccent);drawTextCentered(renderer,title,W*.5f,H*.78f+12,2.0f,kGold);
       drawButton(renderer, ui::layoutBack(W, H)[0], kAccent, nullptr);
     } else if (now2 == Screen::Collection) {
       drawTextCentered(renderer, "KOLEKSİYON", W * 0.5f, H * 0.12f, 4.5f, kGold);
-      std::snprintf(title, sizeof(title), "KOŞUCU %d / %d", ownedRunnerCount(save), runnerCount());
-      drawTextCentered(renderer, title, W * 0.5f, H * 0.26f, 2.8f, kCream);
-      for (int i = 0; i < runnerCount(); ++i) {
-        const bool owned = isRunnerOwned(save, i);
-        drawTextCentered(renderer, runnerSpec(i).name, W * 0.5f, H * 0.36f + i * 72.0f, 2.4f,
-                         owned ? kCream : Color{0.55f, 0.52f, 0.5f});
-        drawTextCentered(renderer, owned ? "SAHİP" : "KİLİTLİ", W * 0.5f, H * 0.36f + i * 72.0f + 34.0f,
-                         2.0f, owned ? kGold : Color{0.55f, 0.52f, 0.5f});
+      std::snprintf(title,sizeof(title),"GÖBEKLİTEPE HATIRALARI  %d / 6",relicCount(save.relicMask));
+      drawTextCentered(renderer,title,W*.5f,H*.23f,2.3f,kGold);
+      drawRect(renderer,W*.14f,H*.28f,W*.72f,8,kDisabled);
+      drawRect(renderer,W*.14f,H*.28f,W*.72f*relicCount(save.relicMask)/6.0f,8,kGold);
+      for(int i=0;i<6;++i){float xx=W*(.14f+.25f*(i%3)),yy=H*(.33f+.18f*(i/3));
+        const bool owned=(save.relicMask&(1u<<i))!=0;
+        drawRect(renderer,xx,yy,W*.20f,H*.14f,owned?kAccent:kDisabled);
+        drawRect(renderer,xx+W*.085f,yy+H*.035f,W*.035f,H*.07f,owned?kGold:kCream);
+        drawRect(renderer,xx+W*.052f,yy+H*.025f,W*.10f,H*.024f,owned?kGold:kCream);
       }
-      std::snprintf(title, sizeof(title), "EN YÜKSEK SKOR %d", save.highScore);
-      drawTextCentered(renderer, title, W * 0.5f, H * 0.72f, 2.6f, kCream);
+      drawTextCentered(renderer,"T BİÇİMLİ TEMSİLİ TAŞLAR",W*.5f,H*.70f,2.2f,kCream);
+      drawTextCentered(renderer,"TAŞA İŞLENMİŞ TARİH",W*.5f,H*.74f,2.0f,kCream);
+      drawTextCentered(renderer,"KAYNAK: UNESCO",W*.5f,H*.78f,1.7f,kGold);
       drawButton(renderer, ui::layoutBack(W, H)[0], kAccent, nullptr);
     } else if (now2 == Screen::Records) {
       drawTextCentered(renderer, "REKORLAR", W * 0.5f, H * 0.12f, 4.5f, kGold);
@@ -636,19 +778,25 @@ int main(int, char**) {
       drawTextCentered(renderer, title, W * 0.5f, H * 0.34f, 2.8f, kCream);
       std::snprintf(title, sizeof(title), "KOŞU SAYISI %d", save.runs);
       drawTextCentered(renderer, title, W * 0.5f, H * 0.42f, 2.8f, kCream);
-      std::snprintf(title, sizeof(title), "ALTIN %d", save.gold);
-      drawTextCentered(renderer, title, W * 0.5f, H * 0.50f, 2.8f, kCream);
+      std::snprintf(title,sizeof(title),"TOPLAM ALTIN %d",save.totalGold);
+      drawTextCentered(renderer,title,W*.5f,H*.50f,2.8f,kCream);
+      std::snprintf(title,sizeof(title),"EN UZUN MESAFE %d M",save.longestDistance);
+      drawTextCentered(renderer,title,W*.5f,H*.58f,2.5f,kCream);
+      std::snprintf(title,sizeof(title),"BAKİYE %d ALTIN",save.gold);
+      drawTextCentered(renderer,title,W*.5f,H*.66f,2.5f,kGold);
       drawButton(renderer, ui::layoutBack(W, H)[0], kAccent, nullptr);
     } else {
       // Oyun ekranları: HUD çubukları ve düğmeler
       HudState hs{};
       hs.score = game.score();
-      hs.gold = game.coinsCollected();
+      hs.gold = game.goldEarned();
+      hs.distance=static_cast<int>(game.runnerZ());
+      hs.shield=game.shieldActive();hs.boost=game.boostActive();
       hs.isot = save.isot;
       hs.swimGauge = game.waterLevel();
       hs.swimming = game.inWater();
       hs.paused = game.isPaused();
-      hs.dead = game.isDead();
+      hs.dead = now2==Screen::GameOver;
       hs.region = regionName(regionOf(chunkAt(game.runnerZ())));
       hs.highScore = save.highScore;
       hudRects = layoutHud(hs, W, H);
@@ -675,19 +823,24 @@ int main(int, char**) {
                          Color{kGold.r * a, kGold.g * a, kGold.b * a});
       }
     }
+    if(!worldScreen&&banner.visible()) {
+      drawRect(renderer,W*.06f,H*.058f,W*.88f,36,kPanel);
+      drawTextCentered(renderer,banner.text(),W*.5f,H*.069f,2.1f,kGold);
+    }
     renderer.endOverlay();
     SDL_GL_SwapWindow(window);
 
     if (++frame % 30 == 0) {
-      std::snprintf(title, sizeof(title), "URFA KOSUSU - Skor %d - Rekor %d", game.score(), save.highScore);
+      std::snprintf(title, sizeof(title), "URFA KOŞUSU - Skor %d - Rekor %d", game.score(), save.highScore);
       SDL_SetWindowTitle(window, title);
     }
 
     // Kare hızı sınırı: pil ve ısınma için hedef kare süresine kadar bekle
-    const uint32_t waitMs = frameDelayMs(SDL_GetTicksNS() - frameStart, targetFpsFor(save.quality));
+    const uint32_t waitMs = frameDelayMs(SDL_GetTicksNS() - frameStart, save.batterySaver?30:targetFpsFor(save.quality));
     if (waitMs > 0) SDL_Delay(waitMs);
   }
 
+  audio.shutdown();
   SDL_GL_DestroyContext(ctx);
   SDL_DestroyWindow(window);
   SDL_Quit();

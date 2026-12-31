@@ -25,6 +25,7 @@ set(GAME_SOURCES
     src/platform/Storage.cpp
     src/game/SaveData.cpp
     src/game/FrameLimiter.cpp
+    src/audio/AudioManager.cpp
     src/game/Catalog.cpp
     src/game/Camera.cpp
     src/game/Hud.cpp
@@ -102,8 +103,9 @@ else()
   add_executable(urfa_pbr_test tests/pbr_test.cpp src/render/Pbr.cpp)
   add_executable(urfa_ui_test tests/ui_test.cpp src/game/Hud.cpp src/ui/Font.cpp src/ui/Menu.cpp src/game/Catalog.cpp src/game/SaveData.cpp src/platform/Storage.cpp)
   add_executable(urfa_save_test tests/save_test.cpp src/game/SaveData.cpp src/platform/Storage.cpp)
-  add_executable(urfa_frame_test tests/frame_test.cpp src/game/FrameLimiter.cpp src/game/SaveData.cpp)
+  add_executable(urfa_frame_test tests/frame_test.cpp src/game/FrameLimiter.cpp src/game/SaveData.cpp src/platform/Storage.cpp)
   add_executable(urfa_catalog_test tests/catalog_test.cpp src/game/Catalog.cpp src/game/SaveData.cpp src/game/GameLogic.cpp src/world/UrfaWorld.cpp src/platform/Storage.cpp)
+  add_executable(urfa_upgrade_test tests/upgrade_test.cpp src/game/GameLogic.cpp src/world/UrfaWorld.cpp src/game/SaveData.cpp src/game/Catalog.cpp src/platform/Storage.cpp)
   target_compile_definitions(urfa_glb_test PRIVATE
       URFA_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
   enable_testing()
@@ -119,4 +121,5 @@ else()
   add_test(NAME save COMMAND urfa_save_test)
   add_test(NAME frame COMMAND urfa_frame_test)
   add_test(NAME catalog COMMAND urfa_catalog_test)
+  add_test(NAME upgrade COMMAND urfa_upgrade_test)
 endif()

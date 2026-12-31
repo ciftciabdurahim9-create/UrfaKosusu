@@ -14,7 +14,7 @@ static int failures = 0;
 
 int main() {
   // 60 FPS bütçesi ~16.67 ms
-  CHECK(targetFpsFor(Quality::Low) == 30);
+  CHECK(targetFpsFor(Quality::Low) == 60);
   CHECK(targetFpsFor(Quality::Medium) == 60);
   CHECK(targetFpsFor(Quality::High) == 60);
 

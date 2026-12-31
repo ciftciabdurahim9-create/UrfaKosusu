@@ -69,11 +69,21 @@ PoseAngles poseAngles(Pose pose, float phase, float airY) {
         const float ph = phase + static_cast<float>(s) * kPi;
         A.upper[s] = 2.2f + 0.8f * std::sin(ph);
         A.fore[s] = A.upper[s] + 0.5f;
-        A.thigh[s] = 0.15f + 0.25f * std::sin(ph + kPi * 0.5f);
-        A.shin[s] = A.thigh[s] - 0.2f;
+        A.thigh[s] = -0.9f + 0.20f * std::sin(ph + kPi * 0.5f);
+        A.shin[s] = A.thigh[s] - 0.18f;
       }
-      A.lean = 1.4f;
-      A.pelvisY = 0.55f + 0.03f * std::sin(phase);
+      A.lean = 0.85f;
+      A.pelvisY = 0.78f + 0.03f * std::sin(phase);
+      break;
+    case Pose::Fall:
+      for (int s = 0; s < 2; ++s) {
+        A.thigh[s] = 1.4f;
+        A.shin[s] = 1.2f;
+        A.upper[s] = 1.45f;
+        A.fore[s] = 1.85f;
+      }
+      A.lean = 1.15f;
+      A.pelvisY = 0.27f;
       break;
     case Pose::Slide:
       for (int s = 0; s < 2; ++s) {
@@ -189,7 +199,7 @@ std::vector<Part> buildFromAngles(const PoseAngles& A) {
     out.push_back({knee[s], {0.12f, 0.10f, 0.12f}, A.thigh[s], Material::Trousers});
   // 25-26: şalvar paçası (üst bacağın geniş dış katmanı)
   for (int s = 0; s < 2; ++s)
-    out.push_back({offset(hip[s], scale(td[s], 0.5f)), {0.16f, kThigh * 0.5f - 0.02f, 0.16f},
+    out.push_back({offset(hip[s], scale(td[s], 0.5f)), {0.19f, kThigh * 0.5f - 0.02f, 0.19f},
                    A.thigh[s], Material::Trousers});
 
   return out;

@@ -28,22 +28,33 @@ void buildBalikligolChunk(int i, std::vector<Prim>& o, int lod) {
   const float zc = z0 + kChunkLen * 0.5f;
   const float hl = kChunkLen * 0.5f;
 
-  // Sokak zemini ve yan duvarlar
-  o.push_back({{0.0f, -0.3f, zc}, {kStreetHalf + 0.8f, 0.3f, hl}, Material::Pavement});
-  for (float s : {-1.0f, 1.0f})
-    o.push_back({{s * kWallX, 2.2f, zc}, {0.6f, 2.2f, hl}, Material::Stone});
-
-  // Kemerli geçit: üç parçada bir
-  if (i % 3 == 0) {
-    for (float s : {-1.0f, 1.0f})
-      o.push_back({{s * kStreetHalf, 1.6f, z0 + 1.0f}, {0.45f, 1.6f, 0.45f}, Material::Stone});
-    for (int k = 0; k < 5; ++k) {
-      const float x = -3.4f + static_cast<float>(k) * 1.7f;
-      const float y = 3.0f + 0.5f * (1.0f - (x * x) / (3.4f * 3.4f));
-      o.push_back({{x, y, z0 + 1.0f}, {0.5f, 0.3f, 0.45f}, Material::Stone});
+  // Sacred pool is decorative; the running/swimming route is a fictional separate channel.
+  if (i % 2 == 1) {
+    o.push_back({{0.0f,-0.18f,zc},{3.45f,0.08f,hl},Material::Water});
+    for (float side : {-1.0f,1.0f})
+      o.push_back({{side*4.0f,-0.25f,zc},{0.55f,0.25f,hl},Material::Pavement});
+  } else {
+    o.push_back({{0.0f,-0.3f,zc},{kStreetHalf+0.8f,0.3f,hl},Material::Pavement});
+    if (lod == 0) for (int k=0;k<6;++k)
+      o.push_back({{0.0f,0.004f,z0+2.0f+k*4.0f},{4.0f,0.006f,0.025f},Material::StoneDark});
+  }
+  for (float side : {-1.0f,1.0f}) {
+    for (int k=0;k<3;++k) {
+      float z=z0+3.0f+k*8.0f;
+      o.push_back({{side*5.5f,1.5f,z},{0.32f,1.5f,0.32f},Material::Stone});
+      o.push_back({{side*5.5f,0.18f,z},{0.48f,0.18f,0.48f},Material::StoneDark});
+      if(lod==0) o.push_back({{side*5.5f,3.0f,z},{0.48f,0.15f,0.48f},Material::Stone});
     }
-    if (lod == 0)  // kemer anahtar taşı
-      o.push_back({{0.0f, 3.55f, z0 + 1.0f}, {0.3f, 0.2f, 0.5f}, Material::Stone});
+    o.push_back({{side*5.5f,3.25f,zc},{0.55f,0.22f,hl},Material::Stone});
+    if(lod==0) {
+      o.push_back({{side*7.5f,1.15f,z0+6.0f},{0.18f,1.15f,0.18f},Material::Wood});
+      o.push_back({{side*7.5f,3.0f,z0+6.0f},{1.0f,1.4f,1.0f},Material::Leaf,PrimShape::Sphere});
+    }
+  }
+  if (i % 3 == 0) {
+    for (float side : {-1.0f,1.0f})
+      o.push_back({{side*4.15f,1.6f,z0+1.0f},{0.42f,1.6f,0.42f},Material::Stone});
+    o.push_back({{0.0f,3.2f,z0+1.0f},{3.75f,0.50f,0.45f},Material::Stone,PrimShape::Arch});
   }
 
   // Dükkânlar: iki yuvada, iki yanda; tezgâh, tente, dükkân sırtı
@@ -147,11 +158,7 @@ void addSideHouses(std::vector<Prim>& o, int i, float z0, const Style& s) {
 void addStreetArch(std::vector<Prim>& o, float z0, Material m) {
   for (float s : {-1.0f, 1.0f})
     o.push_back({{s * kStreetHalf, 1.6f, z0 + 1.0f}, {0.45f, 1.6f, 0.45f}, m});
-  for (int k = 0; k < 5; ++k) {
-    const float x = -3.4f + static_cast<float>(k) * 1.7f;
-    const float y = 3.0f + 0.5f * (1.0f - (x * x) / (3.4f * 3.4f));
-    o.push_back({{x, y, z0 + 1.0f}, {0.5f, 0.3f, 0.45f}, m});
-  }
+  o.push_back({{0.0f,3.2f,z0+1.0f},{3.75f,0.45f,0.45f},m,PrimShape::Arch});
 }
 
 void addRegionExtras(std::vector<Prim>& o, Region r, int i, float z0, bool detail) {
@@ -165,11 +172,14 @@ void addRegionExtras(std::vector<Prim>& o, Region r, int i, float z0, bool detai
           for (float side : {-1.0f, 1.0f}) {
             o.push_back({{side * 4.0f, 2.3f, zs}, {0.6f, 0.05f, 0.9f}, Material::Cloth});
             o.push_back({{side * 4.5f, 0.45f, zs}, {0.35f, 0.45f, 0.6f}, Material::Wood});
+            o.push_back({{side*4.5f,0.92f,zs},{0.36f,0.22f,0.52f},Material::Pepper,PrimShape::Sphere});
           }
         }
       if (i % 3 == 0) addStreetArch(o, z0, Material::Stone);
       break;
     case Region::Kale:  // kule ve surlar
+      for(float side : {-1.0f,1.0f}) for(int j=0;j<6;++j)
+        o.push_back({{side*4.6f,2.22f,z0+2.0f+j*4.0f},{0.34f,0.32f,0.65f},Material::Basalt});
       for (float side : {-1.0f, 1.0f})
         o.push_back({{side * 4.6f, 1.0f, zc}, {0.3f, 1.0f, hl}, Material::Basalt});  // sur duvarı
       for (int s = 0; s < 2; ++s) {
@@ -191,7 +201,12 @@ void addRegionExtras(std::vector<Prim>& o, Region r, int i, float z0, bool detai
         }
       }
       break;
-    case Region::Harran:  // kil küpler
+    case Region::Harran:  // konik kubbeli geleneksel ev siluetleri
+      for (float side : {-1.0f,1.0f}) for (int j=0;j<2;++j) {
+        float zz=z0+6.0f+j*12.0f;
+        o.push_back({{side*8.0f,1.45f,zz},{1.8f,1.45f,1.8f},Material::Adobe});
+        o.push_back({{side*8.0f,4.3f,zz},{2.0f,1.6f,2.0f},Material::Clay,PrimShape::Cone});
+      }
       if (detail)
         for (int s = 0; s < 2; ++s)
           for (float side : {-1.0f, 1.0f})
@@ -278,18 +293,15 @@ Region regionOf(int chunk) {
 bool isRoofChunk(int c) {
   if (c < 0 || c % 2 != 0) return false;
   const Region r = regionOf(c);
-  return r == Region::Carsi || r == Region::Harran || r == Region::Halfeti || r == Region::Bakircilar;
+  return r == Region::Carsi || r == Region::Kale || r == Region::Harran || r == Region::Halfeti || r == Region::Bakircilar;
 }
 
 std::vector<RoofGap> roofGapsOf(int c) {
   std::vector<RoofGap> g;
   if (!isRoofChunk(c)) return g;
   const float z0 = static_cast<float>(c) * kChunkLen;
-  for (int k = 0; k < 2; ++k) {
-    const float g0 = z0 + 6.0f + static_cast<float>(k) * 9.0f;
-    const float w = 4.0f + static_cast<float>((c + k) % 2);  // 4-5 birim: zıplamayla geçilir
-    g.push_back({g0, g0 + w});
-  }
+  // Tek boşluk: en yüksek hızda bile ikinci bir boşluğa iniş yapılmaz.
+  g.push_back({z0 + 10.0f, z0 + 14.0f});
   return g;
 }
 

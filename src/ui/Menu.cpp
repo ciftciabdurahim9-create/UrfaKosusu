@@ -19,8 +19,8 @@ std::vector<Button> layoutMainMenu(float W, float H) {
       {MenuId::Records, true, "REKORLAR"},
   };
   std::vector<Button> out;
-  const float bw = W * 0.7f, bh = 56.0f, gap = 14.0f;
-  float y = H * 0.38f;
+  const float bw=W*.76f, bh=H*.060f,gap=H*.012f;
+  float y=H*.31f;
   for (const Item& it : items) {
     out.push_back({(W - bw) * 0.5f, y, bw, bh, it.id, it.enabled, it.label});
     y += bh + gap;
@@ -29,29 +29,29 @@ std::vector<Button> layoutMainMenu(float W, float H) {
 }
 
 std::vector<Button> layoutBack(float W, float H) {
-  return {{(W - W * 0.6f) * 0.5f, H - 96.0f, W * 0.6f, 56.0f, MenuId::Back, true, "GERİ"}};
+  return {{(W - W * 0.6f) * 0.5f, H*.90f, W * 0.6f, H*.065f, MenuId::Back, true, "GERİ"}};
 }
 
 std::vector<Button> layoutSettings(float W, float H) {
   std::vector<Button> out;
-  const float bw = W * 0.26f, bh = 56.0f, gap = 12.0f;
+  const float bw = W * 0.26f, bh = H*.055f, gap = 12.0f;
   const float x0 = (W - (3 * bw + 2 * gap)) * 0.5f;
-  out.push_back({x0, H * 0.42f, bw, bh, MenuId::QualityLow, true, "DÜŞÜK"});
-  out.push_back({x0 + bw + gap, H * 0.42f, bw, bh, MenuId::QualityMedium, true, "ORTA"});
-  out.push_back({x0 + 2 * (bw + gap), H * 0.42f, bw, bh, MenuId::QualityHigh, true, "YÜKSEK"});
+  out.push_back({x0, H * 0.40f, bw, bh, MenuId::QualityLow, true, "DÜŞÜK"});
+  out.push_back({x0 + bw + gap, H * 0.40f, bw, bh, MenuId::QualityMedium, true, "ORTA"});
+  out.push_back({x0 + 2 * (bw + gap), H * 0.40f, bw, bh, MenuId::QualityHigh, true, "YÜKSEK"});
   return out;
 }
 
 std::vector<Button> layoutMissions(const SaveData& s, float W, float H) {
   std::vector<Button> out;
-  const float bw = W * 0.3f, bh = 44.0f;
-  float y = H * 0.34f;
+  const float bw=W*.28f,bh=H*.048f;
+  float y=H*.24f;
   int idx = 0;
   for (const Mission& m : s.missions) {
     const bool claimable = m.progress >= m.target && !m.claimed;
     out.push_back({W * 0.62f, y, bw, bh, static_cast<MenuId>(static_cast<int>(MenuId::ClaimBase) + idx),
                    claimable, m.claimed ? "ALINDI" : (claimable ? "AL" : "")});
-    y += 90.0f;
+    y += H*.075f;
     ++idx;
   }
   return out;
@@ -59,8 +59,8 @@ std::vector<Button> layoutMissions(const SaveData& s, float W, float H) {
 
 std::vector<Button> layoutRunners(const SaveData& s, float W, float H) {
   std::vector<Button> out;
-  const float bw = W * 0.7f, bh = 56.0f, gap = 16.0f;
-  float y = H * 0.34f;
+  const float bw=W*.76f,bh=H*.06f,gap=H*.053f;
+  float y=H*.34f;
   for (int i = 0; i < runnerCount(); ++i) {
     const bool owned = isRunnerOwned(s, i);
     out.push_back({(W - bw) * 0.5f, y, bw, bh, static_cast<MenuId>(static_cast<int>(MenuId::RunnerBase) + i),
@@ -72,13 +72,13 @@ std::vector<Button> layoutRunners(const SaveData& s, float W, float H) {
 
 std::vector<Button> layoutShop(const SaveData& s, float W, float H) {
   std::vector<Button> out;
-  const float bw = W * 0.7f, bh = 56.0f, gap = 16.0f;
-  float y = H * 0.34f;
+  const float bw=W*.76f,bh=H*.05f,gap=H*.045f;
+  float y=H*.32f;
   for (int i = 0; i < runnerCount(); ++i) {
     const bool owned = isRunnerOwned(s, i);
     const bool canAfford = s.gold >= runnerSpec(i).cost;
     out.push_back({(W - bw) * 0.5f, y, bw, bh, static_cast<MenuId>(static_cast<int>(MenuId::BuyBase) + i),
-                   !owned && canAfford, owned ? "SAHİP" : (canAfford ? "SATIN AL" : "ALTIN YETERSİZ")});
+                   !owned && i!=2 && canAfford, owned ? "SAHİP" : (i==2?"KALE GÖREVİ":(canAfford ? "SATIN AL - 150 ALTIN" : "ALTIN YETERSİZ"))});
     y += bh + gap;
   }
   return out;

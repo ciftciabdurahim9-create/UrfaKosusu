@@ -3,7 +3,7 @@
 namespace urfa {
 
 int targetFpsFor(Quality q) {
-  return q == Quality::Low ? 30 : 60;
+  (void)q; return 60;
 }
 
 uint32_t frameDelayMs(uint64_t elapsedNs, int targetFps) {

@@ -5,7 +5,7 @@
 
 namespace urfa {
 
-enum class Pose : unsigned char { Idle, Run, Jump, Slide, Swim };
+enum class Pose : unsigned char { Idle, Run, Jump, Slide, Swim, Fall };
 
 // Bir uzuv/gövde parçası. Kutu, pitch (X ekseni) ile döndürülür.
 struct Part {
