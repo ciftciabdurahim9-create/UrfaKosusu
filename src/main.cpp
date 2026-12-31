@@ -102,7 +102,7 @@ PbrSurface glbSurface(const ModelData& m, int idx) {
 // Low-poly foliage clusters with smooth vertex normals, not rectangular leaves.
 void drawTree(Renderer& r, float x, float z, float phase) {
   // Low-poly canopy: three overlapping ellipsoids replace the old
-  // 4 x (5 rings x 8 sectors) mesh. This cuts foliage triangles by ~70%.
+  // 4 x (5 rings x 8 sectors) mesh. This cuts foliage triangles by ~70% while keeping closed top and bottom poles.
   r.setSurface(pbrOf(Material::Wood));
   r.box({x, 1.45f, z}, {0.15f, 1.45f, 0.15f}, {0.36f, 0.23f, 0.12f});
   r.setSurface(pbrOf(Material::Ground));
@@ -124,7 +124,7 @@ void drawTree(Renderer& r, float x, float z, float phase) {
         Vec3 p[4], n[4];
         for (int j = 0; j < 4; ++j) {
           const float v = static_cast<float>(ring + (j >= 2 ? 1 : 0)) / rings;
-          const float lat = -1.15f + v * 2.30f;
+          const float lat = -1.5707963f + v * 3.1415926f;
           const float lon = (k + (j == 1 || j == 2 ? 1 : 0)) *
                             6.2831853f / sectors;
           const float cl = std::cos(lat);
