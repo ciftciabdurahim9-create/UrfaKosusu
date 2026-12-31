@@ -202,10 +202,19 @@ void drawScene(Renderer& r, const GameLogic& g, float t, std::vector<Prim>& scra
     r.setSurface(pbrOf(obstacleMaterial(o.kind, o.region)));
     switch (o.kind) {
       case ObstacleKind::Block:
-        if (o.region == Region::Balikligol)  // yüzen tahta: su seviyesinde, alçak
+        if (g.zoneAt(o.z) == ZoneKind::Swim)  // floating obstacle only in swim zones
           r.box({lx, 0.15f, o.z}, {1.0f, 0.15f, 0.6f}, col);
-        else
-          r.box({lx, 1.2f, o.z}, {1.0f, 1.2f, 0.5f}, col);
+        else {
+          r.setSurface(pbrOf(Material::Wood));
+          r.box({lx, 1.2f, o.z}, {0.94f, 1.2f, 0.5f}, {0.48f, 0.29f, 0.14f});
+          for (int j = 0; j < 5; ++j)
+            r.box({lx - 0.75f + j * 0.375f, 1.2f, o.z - 0.505f},
+                  {0.18f, 1.10f, 0.025f}, {0.62f, 0.40f, 0.21f});
+          for (float side : {-1.0f, 1.0f}) {
+            r.box({lx + side * 0.86f, 1.2f, o.z - 0.55f}, {0.08f, 1.2f, 0.05f}, col);
+            r.box({lx, 1.2f + side * 1.10f, o.z - 0.55f}, {0.94f, 0.09f, 0.05f}, col);
+          }
+        }
         break;
       case ObstacleKind::Hurdle:
         r.box({lx, 0.4f, o.z}, {1.0f, 0.4f, 0.25f}, col);
@@ -224,7 +233,24 @@ void drawScene(Renderer& r, const GameLogic& g, float t, std::vector<Prim>& scra
     if (c.taken || c.z < z - 10.0f || c.z > z + 130.0f) continue;
     const float bob = 1.0f + 0.15f * std::sin(t * 3.0f + c.z);
     r.setSurface(pbrOf(Material::Gold));
-    r.box({GameLogic::laneX(c.lane), bob, c.z}, {0.3f, 0.3f, 0.1f}, colorOf(Material::Gold));
+    const float angle = t * 3.0f + c.z * 0.12f;
+    const float cx = GameLogic::laneX(c.lane);
+    const float floor = g.supportAt(c.z);
+    const float cy = bob + (floor > kNoFloor * 0.5f ? floor : kRoofHeight);
+    const Vec3 normal{std::sin(angle), 0.0f, std::cos(angle)};
+    for (int face : {-1, 1}) {
+      const Vec3 n{normal.x * face, 0.0f, normal.z * face};
+      const Vec3 center{cx + n.x * 0.055f, cy, c.z + n.z * 0.055f};
+      const Vec3 normals[3] = {n,n,n};
+      for (int k = 0; k < 20; ++k) {
+        const float a = k * 6.2831853f / 20.0f;
+        const float b = (k + 1) * 6.2831853f / 20.0f;
+        const Vec3 points[3] = {center,
+          {center.x + 0.32f * std::cos(a) * std::cos(angle), cy + 0.32f * std::sin(a), center.z - 0.32f * std::cos(a) * std::sin(angle)},
+          {center.x + 0.32f * std::cos(b) * std::cos(angle), cy + 0.32f * std::sin(b), center.z - 0.32f * std::cos(b) * std::sin(angle)}};
+        r.tri(points, normals, colorOf(Material::Gold));
+      }
+    }
   }
   drawPlayer(r, g, t, runner, skin, anim, dt);
 }
