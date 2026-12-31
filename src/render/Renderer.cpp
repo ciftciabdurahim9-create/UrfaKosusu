@@ -238,6 +238,34 @@ void Renderer::beginFrame(Vec3 eye, Vec3 target, Color sky) {
   glViewport(0, 0, width_, height_);
   glClearColor(sky.r, sky.g, sky.b, 1.0f);
   glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+  // Draw a camera-facing sky backdrop before world geometry.
+  if (sky.b > sky.r) {
+    const Vec3 forward = normalize(target - eye);
+    const Vec3 right = normalize(Vec3{forward.z, 0.0f, -forward.x});
+    const Vec3 up{0.0f, 1.0f, 0.0f};
+    const Vec3 center = eye + forward * 145.0f;
+    const float halfWidth = 145.0f * (aspect + 1.0f);
+    const bool oldLit = lit_;
+    lit_ = false;
+    for (int band = 0; band < 32; ++band) {
+      const float a = band / 32.0f, b = (band + 1) / 32.0f;
+      const float y0 = -145.0f + 290.0f * a, y1 = -145.0f + 290.0f * b;
+      const Vec3 p0 = center - right * halfWidth + up * y0;
+      const Vec3 p1 = center + right * halfWidth + up * y0;
+      const Vec3 p2 = center + right * halfWidth + up * y1;
+      const Vec3 p3 = center - right * halfWidth + up * y1;
+      const Vec3 n[3] = {{0,0,-1},{0,0,-1},{0,0,-1}};
+      const Color c{0.72f - 0.48f*a, 0.85f - 0.30f*a, 0.98f - 0.06f*a};
+      const Vec3 t0[3] = {p0,p1,p2}, t1[3] = {p0,p2,p3};
+      tri(t0,n,c); tri(t1,n,c);
+    }
+    // Use the ungraded overlay shader path without changing the world matrix.
+    overlay_ = true;
+    flush();
+    overlay_ = false;
+    lit_ = oldLit;
+    glClear(GL_DEPTH_BUFFER_BIT);
+  }
 }
 
 Color Renderer::shadeAt(Color albedo, Vec3 p, Vec3 n) const {
