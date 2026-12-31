@@ -103,6 +103,24 @@ void drawTree(Renderer& r, float x, float z, float phase) {
   }
 }
 
+// Lathed meshes for rounded traditional architecture and pottery.
+void drawLathe(Renderer& r, Vec3 c, float radius, float height, Color col, bool dome) {
+  constexpr int sides=24, rings=12;
+  for(int j=0;j<rings;++j) for(int k=0;k<sides;++k) {
+    Vec3 p[4], n[4];
+    for(int v=0;v<4;++v) {
+      float u=float(j+(v>=2))/rings;
+      float a=6.2831853f*(k+(v==1||v==2))/sides;
+      float rad=dome?std::cos(u*1.5707963f):0.72f+0.28f*std::sin(u*3.1415926f);
+      p[v]={c.x+radius*rad*std::cos(a),c.y+height*u,c.z+radius*rad*std::sin(a)};
+      n[v]=normalize(Vec3{std::cos(a),dome?std::sin(u*1.5707963f):0.0f,std::sin(a)});
+    }
+    const Vec3 p0[3]={p[0],p[1],p[2]},n0[3]={n[0],n[1],n[2]};
+    const Vec3 p1[3]={p[0],p[2],p[3]},n1[3]={n[0],n[2],n[3]};
+    r.tri(p0,n0,col);r.tri(p1,n1,col);
+  }
+}
+
 void drawWorld(Renderer& r, float z, float t, std::vector<Prim>& scratch, const QualityPreset& q) {
   scratch.clear();
   const int c = chunkAt(z);
@@ -114,6 +132,17 @@ void drawWorld(Renderer& r, float z, float t, std::vector<Prim>& scratch, const 
       const float tz = i * kChunkLen + 8.0f;
       drawTree(r, 4.85f, tz, static_cast<float>(i));
       if (i % 2 == 0) drawTree(r, -4.85f, tz + 10.0f, static_cast<float>(i) + 1.0f);
+    }
+    if (regionOf(i)==Region::Balikligol && i%4==0) {
+      r.setSurface(pbrOf(Material::Stone));
+      const float mz=i*kChunkLen+12.0f;
+      r.box({13.0f,2.2f,mz},{2.8f,2.2f,2.8f},colorOf(Material::Stone));
+      drawLathe(r,{13.0f,4.4f,mz},2.6f,2.3f,{0.44f,0.52f,0.48f},true);
+    }
+    if (regionOf(i)==Region::Harran || regionOf(i)==Region::Carsi) {
+      r.setSurface(pbrOf(Material::Clay));
+      for(float side:{-1.0f,1.0f})
+        drawLathe(r,{side*4.65f,0.0f,i*kChunkLen+9.0f},0.32f,0.68f,colorOf(Material::Clay),false);
     }
     if (q.fish) {
       buildPoolFish(i, t, scratch);
@@ -145,14 +174,14 @@ void drawPlayer(Renderer& r, const GameLogic& g, float t, const Runner& runner,
   // Elliptical contact shadow follows the runner and expands during jumps.
   if (sup > kNoFloor * 0.5f && g.waterLevel() < 0.5f) {
     const float spread = 1.0f + 0.18f * std::max(0.0f, rel);
-    const Vec3 center{x, base + 0.018f, z};
+    const Vec3 center{x - 0.32f * (1.0f + std::max(0.0f,rel)), base + 0.018f, z - 0.18f * (1.0f + std::max(0.0f,rel))};
     const Vec3 normals[3] = {{0.0f, 1.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 1.0f, 0.0f}};
     for (int k = 0; k < 24; ++k) {
       const float a = 6.2831853f * k / 24.0f;
       const float b = 6.2831853f * (k + 1) / 24.0f;
       const Vec3 points[3] = {center,
-        {x + 0.48f * spread * std::cos(a), center.y, z + 0.34f * spread * std::sin(a)},
-        {x + 0.48f * spread * std::cos(b), center.y, z + 0.34f * spread * std::sin(b)}};
+        {center.x + 0.65f * spread * std::cos(a), center.y, center.z + 0.40f * spread * std::sin(a)},
+        {center.x + 0.65f * spread * std::cos(b), center.y, center.z + 0.40f * spread * std::sin(b)}};
       r.tri(points, normals, colorOf(Material::Shadow));
     }
   }
