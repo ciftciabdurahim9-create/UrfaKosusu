@@ -142,7 +142,15 @@ void main() {
   // Subtle world-space surface grain, faded at distance to reduce aliasing.
   float grain = sin(vWorld.x * 19.0 + vWorld.z * 13.0) * sin(vWorld.y * 23.0 + vWorld.z * 17.0);
   float detailFade = 1.0 - smoothstep(12.0, 35.0, distance(vWorld, uEye));
-  lit *= 1.0 + grain * 0.035 * detailFade;
+  // Multi-scale mineral mottling and fine surface variation, stable in world space.
+  vec3 p = vWorld;
+  float broad = sin(p.x*2.7 + sin(p.z*1.9)) * sin(p.y*3.1 + p.z*2.3);
+  float medium = sin(p.x*8.1 + p.y*5.7) * sin(p.z*7.3 - p.y*4.2);
+  float fine = grain;
+  float mineral = broad*0.055 + medium*0.035 + fine*0.018;
+  float chroma = max(max(lit.r,lit.g),lit.b)-min(min(lit.r,lit.g),lit.b);
+  float stoneWeight = 1.0-smoothstep(0.12,0.40,chroma);
+  lit *= 1.0 + mineral * detailFade * (0.25+0.75*stoneWeight);
   // Warm highlights, cooler shadows; preserve the existing CPU PBR lighting.
   float luminance = dot(lit, vec3(0.2126, 0.7152, 0.0722));
   lit *= mix(vec3(0.92, 0.97, 1.06), vec3(1.06, 1.02, 0.94), luminance);
