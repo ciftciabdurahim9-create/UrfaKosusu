@@ -373,6 +373,8 @@ void drawScene(Renderer& r, const GameLogic& g, float t, std::vector<Prim>& scra
     }
   }
   drawPlayer(r, g, t, runner, skin, anim, dt);
+  // Rain remains a low-cost optional weather layer; count scales with detail preset.
+  if (q.pbrDetail) r.rain(Vec3{0.0f, 0.0f, z}, t, 54);
 }
 
 std::string savePath() {
