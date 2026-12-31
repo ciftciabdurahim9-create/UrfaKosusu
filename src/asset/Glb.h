@@ -35,6 +35,8 @@ struct MaterialInfo {
   float roughness = 1.0f;
   int baseTexture = -1;
   int normalTexture = -1;
+  int normalTexCoord = 0;  // glTF normalTexture.texCoord
+  float normalScale = 1.0f;  // glTF normalTexture.scale
 };
 
 struct Node {
