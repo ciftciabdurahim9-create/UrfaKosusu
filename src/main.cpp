@@ -110,7 +110,20 @@ void drawPlayer(Renderer& r, const GameLogic& g, float t, const Runner& runner,
   const float rel = y - base;
   const float rootDy = pose == Pose::Jump ? 0.0f : rel;
   r.setSurface(pbrOf(Material::Shadow));
-  r.box({x, base + 0.01f, z}, {0.5f, 0.01f, 0.4f}, colorOf(Material::Shadow));
+  // Elliptical contact shadow follows the runner and expands during jumps.
+  if (sup > kNoFloor * 0.5f && g.waterLevel() < 0.5f) {
+    const float spread = 1.0f + 0.18f * std::max(0.0f, rel);
+    const Vec3 center{x, base + 0.018f, z};
+    const Vec3 normals[3] = {{0.0f, 1.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 1.0f, 0.0f}};
+    for (int k = 0; k < 24; ++k) {
+      const float a = 6.2831853f * k / 24.0f;
+      const float b = 6.2831853f * (k + 1) / 24.0f;
+      const Vec3 points[3] = {center,
+        {x + 0.48f * spread * std::cos(a), center.y, z + 0.34f * spread * std::sin(a)},
+        {x + 0.48f * spread * std::cos(b), center.y, z + 0.34f * spread * std::sin(b)}};
+      r.tri(points, normals, colorOf(Material::Shadow));
+    }
+  }
 
   if (runner.ok) {
     const int clip = clipFor(runner, pose);
