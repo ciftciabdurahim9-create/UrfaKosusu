@@ -168,6 +168,36 @@ int main() {
     CHECK(m.imageUris.size() == 1 && m.imageUris[0] == "normal.png");
   }
 
+  // 7) TEXCOORD_1 ve TANGENT vertex alanlari dogru okunur.
+  {
+    std::vector<float> data = {
+      0,0,0, 1,0,0, 0,1,0,
+      0.25f,0.5f, 0.75f,0.5f, 0.25f,1.0f,
+      1,0,0,1, 1,0,0,1, 1,0,0,1
+    };
+    std::vector<uint8_t> bin = bytesOf(data);
+    const std::string js =
+        R"({"asset":{"version":"2.0"},"nodes":[{"mesh":0}],)"
+        R"("meshes":[{"primitives":[{"attributes":{"POSITION":0,"TEXCOORD_1":1,"TANGENT":2}}]}],)"
+        R"("accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},)"
+        R"({"bufferView":1,"componentType":5126,"count":3,"type":"VEC2"},)"
+        R"({"bufferView":2,"componentType":5126,"count":3,"type":"VEC4"}],)"
+        R"("bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36},)"
+        R"({"buffer":0,"byteOffset":36,"byteLength":24},)"
+        R"({"buffer":0,"byteOffset":60,"byteLength":48}],)"
+        R"("buffers":[{"byteLength":108}]})";
+    ModelData m;
+    std::string err;
+    CHECK(loadGlb(makeGlb(js, bin), m, err));
+    CHECK(m.meshes.size() == 1 && m.meshes[0].prims.size() == 1);
+    const auto& v = m.meshes[0].prims[0].verts;
+    CHECK(v.size() == 3);
+    CHECK(near(v[0].uv1[0], 0.25f) && near(v[0].uv1[1], 0.5f));
+    CHECK(near(v[1].uv1[0], 0.75f) && near(v[1].uv1[1], 0.5f));
+    CHECK(near(v[2].uv1[1], 1.0f));
+    CHECK(near(v[0].tangent[0], 1.0f) && near(v[0].tangent[3], 1.0f));
+  }
+
   if (failures) {
     std::printf("glb_ext: %d hata\n", failures);
     return 1;
