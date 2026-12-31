@@ -102,7 +102,7 @@ bool loadGl() {
 
 namespace {
 #if defined(__ANDROID__)
-const char* kHeader = "#version 300 es\nprecision mediump float;\n";
+const char* kHeader = "#version 300 es\nprecision highp float;\n";
 #else
 const char* kHeader = "#version 330 core\n";
 #endif
@@ -133,12 +133,18 @@ uniform float uFogNear;
 uniform float uFogFar;
 out vec4 fragColor;
 void main() {
-  vec3 n = normalize(vNormal);
-  vec3 L = normalize(vec3(0.45, 1.0, 0.25));
-  vec3 lit = vColor;  // ışıklandırma CPU'da (PBR, src/render/Pbr.cpp)
+  // Overlay colors must remain unchanged.
+  if (uFogNear < 0.0) {
+    fragColor = vec4(vColor, 1.0);
+    return;
+  }
+  vec3 lit = pow(max(vColor, vec3(0.0)), vec3(0.72));
+  // Warm highlights, cooler shadows; preserve the existing CPU PBR lighting.
+  float luminance = dot(lit, vec3(0.2126, 0.7152, 0.0722));
+  lit *= mix(vec3(0.92, 0.97, 1.06), vec3(1.06, 1.02, 0.94), luminance);
   float d = distance(vWorld, uEye);
-  float f = clamp((d - uFogNear) / (uFogFar - uFogNear), 0.0, 1.0);
-  fragColor = vec4(mix(lit, uFogColor, f), 1.0);
+  float f = smoothstep(uFogNear, uFogFar, d);
+  fragColor = vec4(clamp(mix(lit, uFogColor, f), 0.0, 1.0), 1.0);
 }
 )";
 
@@ -293,9 +299,9 @@ void Renderer::flush() {
   glUniformMatrix4fv(uViewProj_, 1, GL_FALSE, viewProj_.m);
   glUniform3f(uEye_, eye_.x, eye_.y, eye_.z);
   glUniform3f(uFogColor_, fog_.r, fog_.g, fog_.b);
-  // HUD'da sis kapalı: çok uzak eşikler
-  glUniform1f(uFogNear_, overlay_ ? 1.0e6f : 35.0f);
-  glUniform1f(uFogFar_, overlay_ ? 1.0e6f + 1.0f : 120.0f);
+  // Negative near distance explicitly disables world grading and fog for HUD.
+  glUniform1f(uFogNear_, overlay_ ? -1.0f : 42.0f);
+  glUniform1f(uFogFar_, overlay_ ? 1.0f : 135.0f);
   glBindVertexArray(vao_);
   glBindBuffer(GL_ARRAY_BUFFER, vbo_);
   glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(verts_.size() * sizeof(Vertex)),
