@@ -184,8 +184,16 @@ void main() {
   float luminance = dot(lit, vec3(0.2126, 0.7152, 0.0722));
   lit *= mix(vec3(0.92, 0.97, 1.06), vec3(1.06, 1.02, 0.94), luminance);
   float d = distance(vWorld, uEye);
-  float f = smoothstep(uFogNear, uFogFar, d);
-  fragColor = vec4(clamp(mix(lit, uFogColor, f), 0.0, 1.0), 1.0);
+  float distanceFog = smoothstep(uFogNear, uFogFar, d);
+
+  // Height-aware aerial perspective: denser near the ground, thinner above.
+  // Lightweight GLES 3.0 approximation; true volumetrics need a depth pass.
+  float meanHeight = max(0.0, 0.5 * (uEye.y + vWorld.y));
+  float heightDensity = exp(-meanHeight * 0.055);
+  float aerialFog = 1.0 - exp(-d * 0.0028 * heightDensity);
+  float f = max(distanceFog, aerialFog * 0.62);
+  vec3 fogTint = mix(uFogColor, uFogColor * vec3(1.035, 1.015, 0.975), 0.18);
+  fragColor = vec4(clamp(mix(lit, fogTint, f), 0.0, 1.0), 1.0);
 }
 )";
 
