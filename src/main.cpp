@@ -311,6 +311,11 @@ void drawScene(Renderer& r, const GameLogic& g, float t, std::vector<Prim>& scra
                Runner& runner, std::vector<SkinnedTri>& skin, const QualityPreset& q,
                CharacterAnimator& anim, float dt) {
   const float z = g.runnerZ();
+  const float weatherPhase = std::fmod(t, 80.0f);
+  const bool raining = q.pbrDetail && weatherPhase > 50.0f;
+  const float rainProgress = raining ? (weatherPhase - 50.0f) / 30.0f : 0.0f;
+  const float wetness = raining ? (0.48f + 0.32f * std::sin(rainProgress * 3.14159265f)) : 0.0f;
+  r.setWetness(wetness);
   r.setSurface(pbrOf(Material::Ground));
   r.box({0.0f, -0.8f, z + 60.0f}, {30.0f, 0.3f, 80.0f}, colorOf(Material::Ground));
   drawWorld(r, z, t, scratch, q);
@@ -374,7 +379,7 @@ void drawScene(Renderer& r, const GameLogic& g, float t, std::vector<Prim>& scra
   }
   drawPlayer(r, g, t, runner, skin, anim, dt);
   // Periodic light showers; keep the sky clear for most of a run.
-  if (q.pbrDetail && std::fmod(t, 80.0f) > 50.0f)
+  if (raining)
     r.rain(Vec3{0.0f, 0.0f, z}, t, 54);
 }
 
