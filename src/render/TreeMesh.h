@@ -48,7 +48,7 @@ inline std::vector<TreeVertex> makeTreeMesh(bool distant) {
     const Vec3 side{-dir.z*0.065f,0,dir.x*0.065f};
     const TreeVertex v0{p0-side,dir,bark},v1{p0+side,dir,bark};
     const TreeVertex v2{p1+side*0.55f,dir,bark},v3{p1-side*0.55f,dir,bark};
-    mesh.insert(mesh.end(),{v0,v1,v2,v0,v2,v3});
+    mesh.insert(mesh.end(),{v0,v2,v1,v0,v3,v2});
   }
 
   const int sectors = distant ? 6 : 10;
