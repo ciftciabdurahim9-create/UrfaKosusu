@@ -31,6 +31,8 @@ public:
   void setDetail(bool on) { detail_ = on; }
   // Bloom (parlak bölge yumuşatma): kapalıyken sahne doğrudan çizilir.
   void setBloom(bool on) { bloom_ = on; }
+  // Sahne hedefi yüksek dinamik aralıklı (RGBA16F) mi.
+  bool hdrActive() const { return hdr_; }
 
 private:
   struct Vertex {
@@ -68,7 +70,10 @@ private:
   void flush();
   bool initPost();
   bool ensureTargets();
+  bool buildTargets(bool hdr);
   void releaseTargets();
+  void releaseGlTargets();
+  bool hdr_ = false;  // sahne hedefi RGBA16F mi (yoksa RGBA8 geri dönüşü)
   void composite();
   bool bloom_ = true, postOk_ = false;
   bool sceneBound_ = false, composited_ = true;

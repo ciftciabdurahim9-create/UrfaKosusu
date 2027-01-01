@@ -148,6 +148,7 @@ int main() {
   }
   const auto off = renderScene(r, false);
   const auto on = renderScene(r, true);
+  std::printf("hdr scene target: %s\n", r.hdrActive() ? "RGBA16F" : "RGBA8 (geri donus)");
   const auto plain = renderScene(r, true, false);
   const double sOff = luminanceSum(off), sOn = luminanceSum(on);
   std::printf("luminance off=%.0f on=%.0f ratio=%.4f\n", sOff, sOn, sOn / sOff);

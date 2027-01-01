@@ -50,6 +50,7 @@ using GLchar = char;
 #define GL_TEXTURE0 0x84C0
 #define GL_TEXTURE1 0x84C1
 #define GL_TEXTURE2 0x84C2
+#define GL_RGBA16F 0x881A
 #define GL_RGBA 0x1908
 #define GL_RGBA8 0x8058
 #define GL_UNSIGNED_BYTE 0x1401
@@ -282,7 +283,7 @@ vec3 shadeMaterial(vec3 albedo, vec3 p, vec3 n0, float metal, float rough, bool 
     float reflection = 0.85 * (0.02 + 0.98 * pow(1.0 - clamp(ndv, 0.0, 1.0), 5.0));
     c = c * (1.0 - reflection) + env * reflection;
   }
-  return clamp(c, 0.0, 1.0);
+  return max(c, vec3(0.0));  // HDR: 1'in üstü bloom'a gider, ekranda kırpılır
 }
 void main() {
   // Overlay colors must remain unchanged.
@@ -358,7 +359,7 @@ void main() {
   float aerialFog = 1.0 - exp(-d * 0.0028 * heightDensity);
   float f = max(distanceFog, aerialFog * 0.62);
   vec3 fogTint = mix(uFogColor, uFogColor * vec3(1.035, 1.015, 0.975), 0.18);
-  fragColor = vec4(clamp(mix(lit, fogTint, f), 0.0, 1.0), 1.0);
+  fragColor = vec4(max(mix(lit, fogTint, f), vec3(0.0)), 1.0);
 }
 )";
 
@@ -423,7 +424,8 @@ uniform sampler2D uBloom;
 uniform float uStrength;
 out vec4 fragColor;
 void main() {
-  vec3 c = texture(uScene, vUv).rgb + texture(uBloom, vUv).rgb * uStrength;
+  // Ekran 1'de kırpılır (LDR ile aynı görünüm); HDR'nin farkı bloom'a yansır.
+  vec3 c = min(texture(uScene, vUv).rgb, vec3(1.0)) + texture(uBloom, vUv).rgb * uStrength;
   fragColor = vec4(min(c, vec3(1.0)), 1.0);
 }
 )";
@@ -578,16 +580,26 @@ bool Renderer::ensureTargets() {
   sceneH_ = height_;
   bloomW_ = std::max(1, sceneW_ / 2);
   bloomH_ = std::max(1, sceneH_ / 2);
-  auto makeColor = [](GLuint& tex, int w, int h) {
+  hdr_ = buildTargets(true);
+  if (!hdr_) hdr_ = buildTargets(false);
+  return hdr_ || sceneFbo_ != 0;
+}
+
+// Sahne: hdr ise RGBA16F, değilse RGBA8. Bloom tamponları her zaman RGBA8.
+// Tamamlanmazsa her şey serbest bırakılır ve false döner.
+bool Renderer::buildTargets(bool hdr) {
+  auto makeColor = [](GLuint& tex, int w, int h, GLint internal, GLenum type) {
     glGenTextures(1, &tex);
     glBindTexture(GL_TEXTURE_2D, tex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glTexImage2D(GL_TEXTURE_2D, 0, internal, w, h, 0, GL_RGBA, type, nullptr);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
   };
-  makeColor(sceneColor_, sceneW_, sceneH_);
+  const GLint sceneFormat = hdr ? GL_RGBA16F : GL_RGBA8;
+  const GLenum sceneType = hdr ? GL_FLOAT : GL_UNSIGNED_BYTE;
+  makeColor(sceneColor_, sceneW_, sceneH_, sceneFormat, sceneType);
   glGenRenderbuffers(1, &sceneDepth_);
   glBindRenderbuffer(GL_RENDERBUFFER, sceneDepth_);
   glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, sceneW_, sceneH_);
@@ -597,7 +609,7 @@ bool Renderer::ensureTargets() {
   glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, sceneDepth_);
   bool ok = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
   for (int i = 0; i < 2 && ok; ++i) {
-    makeColor(bloomTex_[i], bloomW_, bloomH_);
+    makeColor(bloomTex_[i], bloomW_, bloomH_, GL_RGBA8, GL_UNSIGNED_BYTE);
     glGenFramebuffers(1, &bloomFbo_[i]);
     glBindFramebuffer(GL_FRAMEBUFFER, bloomFbo_[i]);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, bloomTex_[i], 0);
@@ -605,13 +617,13 @@ bool Renderer::ensureTargets() {
   }
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
   if (!ok) {
-    releaseTargets();
+    releaseGlTargets();
     return false;
   }
   return true;
 }
 
-void Renderer::releaseTargets() {
+void Renderer::releaseGlTargets() {
   if (bloomFbo_[0] || bloomFbo_[1]) glDeleteFramebuffers(2, bloomFbo_);
   if (sceneFbo_) glDeleteFramebuffers(1, &sceneFbo_);
   if (sceneDepth_) glDeleteRenderbuffers(1, &sceneDepth_);
@@ -619,6 +631,10 @@ void Renderer::releaseTargets() {
   if (bloomTex_[0] || bloomTex_[1]) glDeleteTextures(2, bloomTex_);
   bloomFbo_[0] = bloomFbo_[1] = bloomTex_[0] = bloomTex_[1] = 0;
   sceneFbo_ = sceneDepth_ = sceneColor_ = 0;
+}
+
+void Renderer::releaseTargets() {
+  releaseGlTargets();
   sceneW_ = sceneH_ = 0;
 }
 
