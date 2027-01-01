@@ -37,6 +37,7 @@ private:
     float px, py, pz;
     float nx, ny, nz;
     float r, g, b;
+    float metallic, roughness, mode;  // mode: 0 düz/ışıksız, 1 PBR, 2 su
   };
 
   struct TreeBatch {
@@ -46,6 +47,7 @@ private:
   };
   TreeBatch trees_[2];
   int uTree_ = -1, uSunDir_ = -1, uSun_ = -1, uAmbient_ = -1;
+  int uLightDir_ = -1, uSunCol_ = -1, uAmbCol_ = -1, uBounceCol_ = -1, uPbrDetail_ = -1;
   std::vector<Vertex> verts_;
   unsigned vao_ = 0, vbo_ = 0, program_ = 0;
   int uViewProj_ = -1, uEye_ = -1, uFogColor_ = -1, uFogNear_ = -1, uFogFar_ = -1, uWetness_ = -1;
@@ -73,7 +75,7 @@ private:
   unsigned postVao_ = 0, postVbo_ = 0, brightProgram_ = 0, blurProgram_ = 0, compositeProgram_ = 0;
   int uBrightSrc_ = -1, uBrightThr_ = -1, uBlurSrc_ = -1, uBlurDir_ = -1;
   int uCompScene_ = -1, uCompBloom_ = -1, uCompStrength_ = -1;
-  Color shadeAt(Color albedo, Vec3 p, Vec3 n) const;
+  float modeValue() const { return !lit_ ? 0.0f : (surface_.water ? 2.0f : 1.0f); }
 };
 
 }  // namespace urfa

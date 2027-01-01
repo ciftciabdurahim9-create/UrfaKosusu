@@ -166,16 +166,19 @@ layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec3 aColor;
 layout(location = 3) in vec4 aTree;
+layout(location = 4) in vec3 aMat;
 uniform float uTree;
 uniform vec3 uSunDir, uSun, uAmbient;
 uniform mat4 uViewProj;
 out vec3 vWorld;
 out vec3 vNormal;
 out vec3 vColor;
+out vec3 vMat;
 void main() {
   vWorld = aPos;
   vNormal = aNormal;
   vColor = aColor;
+  vMat = aMat;
   if (uTree > 0.0) {
     mat2 yaw = mat2(aTree.z, aTree.w, -aTree.w, aTree.z);
     vWorld.xz = yaw * aPos.xz + aTree.xy;
@@ -197,13 +200,74 @@ uniform float uFogNear;
 uniform float uFogFar;
 uniform float uWetness;
 out vec4 fragColor;
+in vec3 vMat;
+uniform vec3 uLightDir;
+uniform vec3 uSunCol;
+uniform vec3 uAmbCol;
+uniform vec3 uBounceCol;
+uniform float uPbrDetail;
+
+// Pbr.cpp içindeki shadePbr'ın GPU karşılığı; formüller birebir aynı tutulur.
+float ggxD(float ndh, float r) {
+  float a = max(r, 0.04);
+  a = a * a;
+  float a2 = a * a;
+  float d = ndh * ndh * (a2 - 1.0) + 1.0;
+  return a2 / (3.14159265 * d * d);
+}
+float smithG1(float ndx, float r) {
+  float k = max(r, 0.04) + 1.0;
+  k = k * k / 8.0;
+  return ndx / (ndx * (1.0 - k) + k);
+}
+vec3 fresnelF(float c, vec3 f0) {
+  return f0 + (1.0 - f0) * pow(1.0 - clamp(c, 0.0, 1.0), 5.0);
+}
+vec3 shadeMaterial(vec3 albedo, vec3 p, vec3 n0, float metal, float rough, bool water) {
+  vec3 n = normalize(n0);
+  vec3 v = normalize(uEye - p);
+  if (water && n.y > 0.5 && uPbrDetail > 0.5) {
+    // Su yüzeyinde iki çapraz dalga yönü (CPU'daki shadeAt ile aynı).
+    float dx = 0.045 * cos(p.x * 3.2 + p.z * 1.7) + 0.025 * sin(p.x * 6.1 - p.z * 2.4);
+    float dz = 0.045 * cos(p.z * 3.7 - p.x * 1.2) + 0.025 * sin(p.z * 5.4 + p.x * 2.1);
+    n = normalize(n + vec3(dx, 0.0, dz));
+  }
+  float m = clamp(metal, 0.0, 1.0);
+  float ndl = max(dot(n, uLightDir), 0.0);
+  float ndv = max(dot(n, v), 1e-3);
+  vec3 h = normalize(uLightDir + v);
+  float ndh = max(dot(n, h), 0.0);
+  float vdh = max(dot(v, h), 0.0);
+  vec3 f0 = mix(vec3(0.04), albedo, m);
+  vec3 F = fresnelF(vdh, f0);
+  float D = ggxD(ndh, rough);
+  float G = smithG1(ndv, rough) * smithG1(ndl, rough);
+  float denom = max(4.0 * ndv * ndl, 1e-3);
+  vec3 kd = (1.0 - F) * (1.0 - m) / 3.14159265;
+  vec3 c = (kd * albedo + D * G * F / denom) * uSunCol * ndl;
+  float ao = uPbrDetail > 0.5 ? 0.55 + 0.45 * clamp(p.y / 1.2, 0.0, 1.0) : 1.0;
+  float sky = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
+  vec3 amb = mix(uBounceCol, uAmbCol, sky);
+  c += albedo * (1.0 - m) * amb * ao;
+  // Metal ortam yansıması (yaklaşık; CPU shadePbr ile aynı).
+  vec3 env = uPbrDetail > 0.5 ? uFogColor : vec3(0.0);
+  float ibl = m * (0.12 + 0.18 * (1.0 - clamp(rough, 0.0, 1.0)));
+  c += albedo * ibl * ao * (0.5 + 0.5 * env);
+  if (water) {
+    float reflection = 0.85 * (0.02 + 0.98 * pow(1.0 - clamp(ndv, 0.0, 1.0), 5.0));
+    c = c * (1.0 - reflection) + env * reflection;
+  }
+  return clamp(c, 0.0, 1.0);
+}
 void main() {
   // Overlay colors must remain unchanged.
   if (uFogNear < 0.0) {
     fragColor = vec4(vColor, 1.0);
     return;
   }
-  vec3 lit = pow(max(vColor, vec3(0.0)), vec3(0.72));
+  vec3 base = vColor;
+  if (vMat.z > 0.5) base = shadeMaterial(vColor, vWorld, vNormal, vMat.x, vMat.y, vMat.z > 1.5);
+  vec3 lit = pow(max(base, vec3(0.0)), vec3(0.72));
   // Subtle world-space surface grain, faded at distance to reduce aliasing.
   float grain = sin(vWorld.x * 19.0 + vWorld.z * 13.0) * sin(vWorld.y * 23.0 + vWorld.z * 17.0);
   float detailFade = 1.0 - smoothstep(12.0, 35.0, distance(vWorld, uEye));
@@ -390,6 +454,11 @@ bool Renderer::init() {
   uSunDir_ = glGetUniformLocation(program_, "uSunDir");
   uSun_ = glGetUniformLocation(program_, "uSun");
   uAmbient_ = glGetUniformLocation(program_, "uAmbient");
+  uLightDir_ = glGetUniformLocation(program_, "uLightDir");
+  uSunCol_ = glGetUniformLocation(program_, "uSunCol");
+  uAmbCol_ = glGetUniformLocation(program_, "uAmbCol");
+  uBounceCol_ = glGetUniformLocation(program_, "uBounceCol");
+  uPbrDetail_ = glGetUniformLocation(program_, "uPbrDetail");
   for (int lod = 0; lod < 2; ++lod) {
     auto& batch = trees_[lod];
     const auto mesh = makeTreeMesh(lod != 0);
@@ -426,6 +495,9 @@ bool Renderer::init() {
   glEnableVertexAttribArray(2);
   glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, stride,
                         reinterpret_cast<const void*>(6 * sizeof(float)));
+  glEnableVertexAttribArray(4);  // malzeme: metalik, pürüzlülük, mod (ağaç VAO'sunda kapalı)
+  glVertexAttribPointer(4, 3, GL_FLOAT, GL_FALSE, stride,
+                        reinterpret_cast<const void*>(9 * sizeof(float)));
   glEnable(GL_DEPTH_TEST);
   postOk_ = initPost();
   return true;
@@ -651,23 +723,6 @@ void Renderer::beginFrame(Vec3 eye, Vec3 target, Color sky) {
   }
 }
 
-Color Renderer::shadeAt(Color albedo, Vec3 p, Vec3 n) const {
-  if (!lit_) return albedo;  // HUD: düz renk
-  const Vec3 v = normalize(eye_ - p);
-  const float ao = detail_ ? aoFromHeight(p.y) : 1.0f;
-  const Color env = detail_ ? fog_ : Color{0.0f, 0.0f, 0.0f};  // su yansıması: gökyüzü
-  Vec3 normal = normalize(n);
-  if (surface_.water && normal.y > 0.5f && detail_) {
-    // Two crossing ripple directions vary the reflected sky and sun across the pool.
-    const float dx = 0.045f * std::cos(p.x*3.2f+p.z*1.7f)
-                   + 0.025f * std::sin(p.x*6.1f-p.z*2.4f);
-    const float dz = 0.045f * std::cos(p.z*3.7f-p.x*1.2f)
-                   + 0.025f * std::sin(p.z*5.4f+p.x*2.1f);
-    normal = normalize(normal + Vec3{dx,0.0f,dz});
-  }
-  return shadePbr(surface_, albedo, normal, v, light_, ao, env);
-}
-
 void Renderer::box(Vec3 c, Vec3 h, Color col) { obox(c, h, 0.0f, col); }
 
 void Renderer::ramp(Vec3 c, Vec3 h, float rise, Color col) {
@@ -705,8 +760,8 @@ void Renderer::obox(Vec3 c, Vec3 h, float pitch, Color col) {
         p[a1] = corners[k][0] * hs[a1];
         p[a2] = corners[k][1] * hs[a2];
         const Vec3 wp = c + rotPitch(Vec3{p[0], p[1], p[2]}, pitch);
-        const Color sc = shadeAt(col, wp, wn);
-        verts_.push_back({wp.x, wp.y, wp.z, wn.x, wn.y, wn.z, sc.r, sc.g, sc.b});
+        verts_.push_back({wp.x, wp.y, wp.z, wn.x, wn.y, wn.z, col.r, col.g, col.b,
+                          surface_.metallic, surface_.roughness, modeValue()});
       }
     }
   }
@@ -714,8 +769,8 @@ void Renderer::obox(Vec3 c, Vec3 h, float pitch, Color col) {
 
 void Renderer::tri(const Vec3 p[3], const Vec3 n[3], Color col) {
   for (int k = 0; k < 3; ++k) {
-    const Color sc = shadeAt(col, p[k], n[k]);
-    verts_.push_back({p[k].x, p[k].y, p[k].z, n[k].x, n[k].y, n[k].z, sc.r, sc.g, sc.b});
+    verts_.push_back({p[k].x, p[k].y, p[k].z, n[k].x, n[k].y, n[k].z, col.r, col.g, col.b,
+                      surface_.metallic, surface_.roughness, modeValue()});
   }
 }
 
@@ -796,6 +851,11 @@ void Renderer::flush() {
   glUniform1f(uFogNear_, overlay_ ? -1.0f : 42.0f);
   glUniform1f(uFogFar_, overlay_ ? 1.0f : 135.0f);
   glUniform1f(uWetness_, overlay_ ? 0.0f : wetness_);
+  glUniform3f(uLightDir_, light_.dir.x, light_.dir.y, light_.dir.z);
+  glUniform3f(uSunCol_, light_.sun.r, light_.sun.g, light_.sun.b);
+  glUniform3f(uAmbCol_, light_.ambient.r, light_.ambient.g, light_.ambient.b);
+  glUniform3f(uBounceCol_, light_.bounce.r, light_.bounce.g, light_.bounce.b);
+  glUniform1f(uPbrDetail_, detail_ ? 1.0f : 0.0f);
   if (drawTrees) {
     glUniform1f(uTree_, detail_ ? 2.f : 1.f);
     glUniform3f(uSunDir_, light_.dir.x, light_.dir.y, light_.dir.z);

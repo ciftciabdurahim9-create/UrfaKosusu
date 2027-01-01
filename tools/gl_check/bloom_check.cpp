@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 #include <SDL3/SDL.h>
+#include "render/Palette.h"
 #include "render/Renderer.h"
 
 using EGLDisplayT = void*;
@@ -104,6 +105,11 @@ std::vector<unsigned char> renderScene(urfa::Renderer& r, bool bloom) {
   r.beginFrame(eye, target, Color{0.30f, 0.30f, 0.32f});
   r.setSurface(pbrOf(Material::Stone));
   r.box({0.0f, 1.0f, 10.0f}, {0.9f, 1.0f, 0.9f}, Color{1.0f, 1.0f, 1.0f});
+  // Su (mod 2) ve metal (Gold) yüzeyleri de aynı karede: GPU yolu bunları da kapsamalı.
+  r.setSurface(pbrOf(Material::Water));
+  r.box({-2.2f, 0.25f, 7.0f}, {0.8f, 0.25f, 0.8f}, colorOf(Material::Water));
+  r.setSurface(pbrOf(Material::Gold));
+  r.box({2.2f, 1.0f, 12.0f}, {0.7f, 1.0f, 0.7f}, colorOf(Material::Gold));
   r.endFrame();
   std::vector<unsigned char> px(static_cast<size_t>(W) * H * 4);
   glBindFramebuffer(kGlFramebuffer, fbo);
