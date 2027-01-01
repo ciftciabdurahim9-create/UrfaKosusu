@@ -6,6 +6,7 @@ on:
       - main
       - test/urfa-2-stage1
       - fix/android-gles3-frag-output-location
+      - feature/harran-oval-historic-houses
   workflow_dispatch:
 
 jobs:
