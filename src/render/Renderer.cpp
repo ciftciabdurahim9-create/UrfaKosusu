@@ -1,4 +1,5 @@
 #include "Renderer.h"
+#include "NormalMap.h"
 #include <cstddef>
 #include <cstdio>
 
@@ -48,6 +49,7 @@ using GLchar = char;
 #define GL_TEXTURE_2D 0x0DE1
 #define GL_TEXTURE0 0x84C0
 #define GL_TEXTURE1 0x84C1
+#define GL_TEXTURE2 0x84C2
 #define GL_RGBA 0x1908
 #define GL_RGBA8 0x8058
 #define GL_UNSIGNED_BYTE 0x1401
@@ -58,6 +60,8 @@ using GLchar = char;
 #define GL_TEXTURE_WRAP_T 0x2803
 #define GL_CLAMP_TO_EDGE 0x812F
 #define GL_TRIANGLE_STRIP 0x0005
+#define GL_REPEAT 0x2901
+#define GL_LINEAR_MIPMAP_LINEAR 0x2703
 
 #define GFX_FN(ret, name, ...) \
   using PFN_##name = ret (GFX_APIENTRY*)(__VA_ARGS__); \
@@ -117,6 +121,7 @@ GFX_FN(void, glBindTexture, GLenum, GLuint)
 GFX_FN(void, glTexImage2D, GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void*)
 GFX_FN(void, glTexParameteri, GLenum, GLenum, GLint)
 GFX_FN(void, glActiveTexture, GLenum)
+GFX_FN(void, glGenerateMipmap, GLenum)
 
 namespace {
 template <typename T>
@@ -147,7 +152,7 @@ bool loadGl() {
   GFX_LOAD(glCheckFramebufferStatus) GFX_LOAD(glFramebufferTexture2D) GFX_LOAD(glFramebufferRenderbuffer)
   GFX_LOAD(glGenRenderbuffers) GFX_LOAD(glDeleteRenderbuffers) GFX_LOAD(glBindRenderbuffer)
   GFX_LOAD(glRenderbufferStorage) GFX_LOAD(glGenTextures) GFX_LOAD(glDeleteTextures)
-  GFX_LOAD(glBindTexture) GFX_LOAD(glTexImage2D) GFX_LOAD(glTexParameteri) GFX_LOAD(glActiveTexture)
+  GFX_LOAD(glBindTexture) GFX_LOAD(glTexImage2D) GFX_LOAD(glTexParameteri) GFX_LOAD(glActiveTexture) GFX_LOAD(glGenerateMipmap)
 #undef GFX_LOAD
   return true;
 }
@@ -166,14 +171,14 @@ layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec3 aColor;
 layout(location = 3) in vec4 aTree;
-layout(location = 4) in vec3 aMat;
+layout(location = 4) in vec4 aMat;
 uniform float uTree;
 uniform vec3 uSunDir, uSun, uAmbient;
 uniform mat4 uViewProj;
 out vec3 vWorld;
 out vec3 vNormal;
 out vec3 vColor;
-out vec3 vMat;
+out vec4 vMat;
 void main() {
   vWorld = aPos;
   vNormal = aNormal;
@@ -200,7 +205,8 @@ uniform float uFogNear;
 uniform float uFogFar;
 uniform float uWetness;
 out vec4 fragColor;
-in vec3 vMat;
+in vec4 vMat;
+uniform sampler2D uNormalMap;
 uniform vec3 uLightDir;
 uniform vec3 uSunCol;
 uniform vec3 uAmbCol;
@@ -223,9 +229,28 @@ float smithG1(float ndx, float r) {
 vec3 fresnelF(float c, vec3 f0) {
   return f0 + (1.0 - f0) * pow(1.0 - clamp(c, 0.0, 1.0), 5.0);
 }
-vec3 shadeMaterial(vec3 albedo, vec3 p, vec3 n0, float metal, float rough, bool water) {
+// Kesme taş normal haritasını dünya koordinatlarından üç eksende örnekler (triplanar).
+// Düz harita geometri normalini değiştirmez; bu yüzden yüzey ölçeği tanımsız kalmaz.
+vec3 masonryNormal(vec3 p, vec3 n) {
+  const float s = 1.0 / 1.2;
+  vec3 w = pow(abs(n), vec3(4.0));
+  w /= max(w.x + w.y + w.z, 1e-4);
+  vec3 sx = texture(uNormalMap, p.zy * s).xyz * 2.0 - 1.0;
+  vec3 sy = texture(uNormalMap, p.xz * s).xyz * 2.0 - 1.0;
+  vec3 sz = texture(uNormalMap, p.xy * s).xyz * 2.0 - 1.0;
+  float gx = n.x >= 0.0 ? 1.0 : -1.0;
+  float gy = n.y >= 0.0 ? 1.0 : -1.0;
+  float gz = n.z >= 0.0 ? 1.0 : -1.0;
+  vec3 nX = vec3(sx.z * gx, sx.y, sx.x);
+  vec3 nY = vec3(sy.x, sy.z * gy, sy.y);
+  vec3 nZ = vec3(sz.x, sz.y, sz.z * gz);
+  return nX * w.x + nY * w.y + nZ * w.z;
+}
+
+vec3 shadeMaterial(vec3 albedo, vec3 p, vec3 n0, float metal, float rough, bool water, float masonry) {
   vec3 n = normalize(n0);
   vec3 v = normalize(uEye - p);
+  if (masonry > 0.5 && uPbrDetail > 0.5) n = normalize(masonryNormal(p, n));
   if (water && n.y > 0.5 && uPbrDetail > 0.5) {
     // Su yüzeyinde iki çapraz dalga yönü (CPU'daki shadeAt ile aynı).
     float dx = 0.045 * cos(p.x * 3.2 + p.z * 1.7) + 0.025 * sin(p.x * 6.1 - p.z * 2.4);
@@ -266,7 +291,7 @@ void main() {
     return;
   }
   vec3 base = vColor;
-  if (vMat.z > 0.5) base = shadeMaterial(vColor, vWorld, vNormal, vMat.x, vMat.y, vMat.z > 1.5);
+  if (vMat.z > 0.5) base = shadeMaterial(vColor, vWorld, vNormal, vMat.x, vMat.y, vMat.z > 1.5, vMat.w);
   vec3 lit = pow(max(base, vec3(0.0)), vec3(0.72));
   // Subtle world-space surface grain, faded at distance to reduce aliasing.
   float grain = sin(vWorld.x * 19.0 + vWorld.z * 13.0) * sin(vWorld.y * 23.0 + vWorld.z * 17.0);
@@ -459,6 +484,7 @@ bool Renderer::init() {
   uAmbCol_ = glGetUniformLocation(program_, "uAmbCol");
   uBounceCol_ = glGetUniformLocation(program_, "uBounceCol");
   uPbrDetail_ = glGetUniformLocation(program_, "uPbrDetail");
+  uNormalMap_ = glGetUniformLocation(program_, "uNormalMap");
   for (int lod = 0; lod < 2; ++lod) {
     auto& batch = trees_[lod];
     const auto mesh = makeTreeMesh(lod != 0);
@@ -496,11 +522,28 @@ bool Renderer::init() {
   glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, stride,
                         reinterpret_cast<const void*>(6 * sizeof(float)));
   glEnableVertexAttribArray(4);  // malzeme: metalik, pürüzlülük, mod (ağaç VAO'sunda kapalı)
-  glVertexAttribPointer(4, 3, GL_FLOAT, GL_FALSE, stride,
+  glVertexAttribPointer(4, 4, GL_FLOAT, GL_FALSE, stride,
                         reinterpret_cast<const void*>(9 * sizeof(float)));
   glEnable(GL_DEPTH_TEST);
   postOk_ = initPost();
+  initNormalMap();
   return true;
+}
+
+// Prosedürel kesme taş normal haritası: RGBA8, doku tekrarlı, mipmap'li.
+bool Renderer::initNormalMap() {
+  constexpr int kSize = 256;
+  const auto texels = makeMasonryNormalMap(kSize);
+  glGenTextures(1, &normalTex_);
+  glBindTexture(GL_TEXTURE_2D, normalTex_);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kSize, kSize, 0, GL_RGBA, GL_UNSIGNED_BYTE, texels.data());
+  glGenerateMipmap(GL_TEXTURE_2D);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+  glBindTexture(GL_TEXTURE_2D, 0);
+  return normalTex_ != 0;
 }
 
 bool Renderer::initPost() {
@@ -628,6 +671,8 @@ void Renderer::composite() {
 void Renderer::shutdown() {
   if (!program_) return;
   releaseTargets();
+  if (normalTex_) glDeleteTextures(1, &normalTex_);
+  normalTex_ = 0;
   if (postVao_) glDeleteVertexArrays(1, &postVao_);
   if (postVbo_) glDeleteBuffers(1, &postVbo_);
   if (brightProgram_) glDeleteProgram(brightProgram_);
@@ -761,7 +806,7 @@ void Renderer::obox(Vec3 c, Vec3 h, float pitch, Color col) {
         p[a2] = corners[k][1] * hs[a2];
         const Vec3 wp = c + rotPitch(Vec3{p[0], p[1], p[2]}, pitch);
         verts_.push_back({wp.x, wp.y, wp.z, wn.x, wn.y, wn.z, col.r, col.g, col.b,
-                          surface_.metallic, surface_.roughness, modeValue()});
+                          surface_.metallic, surface_.roughness, modeValue(), surface_.masonry ? 1.0f : 0.0f});
       }
     }
   }
@@ -770,7 +815,7 @@ void Renderer::obox(Vec3 c, Vec3 h, float pitch, Color col) {
 void Renderer::tri(const Vec3 p[3], const Vec3 n[3], Color col) {
   for (int k = 0; k < 3; ++k) {
     verts_.push_back({p[k].x, p[k].y, p[k].z, n[k].x, n[k].y, n[k].z, col.r, col.g, col.b,
-                      surface_.metallic, surface_.roughness, modeValue()});
+                      surface_.metallic, surface_.roughness, modeValue(), surface_.masonry ? 1.0f : 0.0f});
   }
 }
 
@@ -856,6 +901,10 @@ void Renderer::flush() {
   glUniform3f(uAmbCol_, light_.ambient.r, light_.ambient.g, light_.ambient.b);
   glUniform3f(uBounceCol_, light_.bounce.r, light_.bounce.g, light_.bounce.b);
   glUniform1f(uPbrDetail_, detail_ ? 1.0f : 0.0f);
+  glActiveTexture(GL_TEXTURE2);
+  glBindTexture(GL_TEXTURE_2D, normalTex_);
+  glUniform1i(uNormalMap_, 2);
+  glActiveTexture(GL_TEXTURE0);
   if (drawTrees) {
     glUniform1f(uTree_, detail_ ? 2.f : 1.f);
     glUniform3f(uSunDir_, light_.dir.x, light_.dir.y, light_.dir.z);

@@ -31,6 +31,7 @@ set(GAME_SOURCES
     src/ui/Font.cpp
     src/ui/Menu.cpp
     src/world/UrfaWorld.cpp
+    src/render/NormalMap.cpp
     src/render/Pbr.cpp
     src/render/Renderer.cpp)
 
@@ -107,6 +108,7 @@ if(NOT ANDROID)
   add_executable(urfa_mechanics_test tests/mechanics_test.cpp src/game/GameLogic.cpp src/game/Character.cpp src/world/UrfaWorld.cpp)
   add_executable(urfa_presentation_test tests/presentation_test.cpp src/game/Camera.cpp src/game/Hud.cpp src/ui/Font.cpp)
   add_executable(urfa_pbr_test tests/pbr_test.cpp src/render/Pbr.cpp)
+  add_executable(urfa_normalmap_test tests/normalmap_test.cpp src/render/NormalMap.cpp)
   add_executable(urfa_ui_test tests/ui_test.cpp src/game/Hud.cpp src/ui/Font.cpp src/ui/Menu.cpp src/game/Catalog.cpp src/game/SaveData.cpp src/platform/Storage.cpp)
   add_executable(urfa_save_test tests/save_test.cpp src/game/SaveData.cpp src/platform/Storage.cpp)
   add_executable(urfa_frame_test tests/frame_test.cpp src/game/FrameLimiter.cpp src/game/SaveData.cpp)
@@ -132,6 +134,7 @@ if(NOT ANDROID)
   add_test(NAME presentation COMMAND urfa_presentation_test)
   add_test(NAME ui COMMAND urfa_ui_test)
   add_test(NAME pbr COMMAND urfa_pbr_test)
+  add_test(NAME normalmap COMMAND urfa_normalmap_test)
   add_test(NAME save COMMAND urfa_save_test)
   add_test(NAME frame COMMAND urfa_frame_test)
   add_test(NAME catalog COMMAND urfa_catalog_test)

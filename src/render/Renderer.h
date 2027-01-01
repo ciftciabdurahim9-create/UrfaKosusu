@@ -38,6 +38,7 @@ private:
     float nx, ny, nz;
     float r, g, b;
     float metallic, roughness, mode;  // mode: 0 düz/ışıksız, 1 PBR, 2 su
+    float masonry;                    // 1: kesme taş normal haritası
   };
 
   struct TreeBatch {
@@ -48,6 +49,9 @@ private:
   TreeBatch trees_[2];
   int uTree_ = -1, uSunDir_ = -1, uSun_ = -1, uAmbient_ = -1;
   int uLightDir_ = -1, uSunCol_ = -1, uAmbCol_ = -1, uBounceCol_ = -1, uPbrDetail_ = -1;
+  int uNormalMap_ = -1;
+  unsigned normalTex_ = 0;
+  bool initNormalMap();
   std::vector<Vertex> verts_;
   unsigned vao_ = 0, vbo_ = 0, program_ = 0;
   int uViewProj_ = -1, uEye_ = -1, uFogColor_ = -1, uFogNear_ = -1, uFogFar_ = -1, uWetness_ = -1;

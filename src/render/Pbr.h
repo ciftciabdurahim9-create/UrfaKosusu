@@ -9,6 +9,7 @@ struct PbrSurface {
   float metallic;
   float roughness;
   bool water;  // su: Fresnel yansıması (gökyüzü rengi)
+  bool masonry = false;  // kesme taş normal haritası (triplanar)
 };
 
 // Güneş ve ortam ışığı. dir: yüzeyden ışığa doğru birim vektör.

@@ -93,7 +93,7 @@ unsigned makeTargetFbo() {
   return fbo;
 }
 
-std::vector<unsigned char> renderScene(urfa::Renderer& r, bool bloom) {
+std::vector<unsigned char> renderScene(urfa::Renderer& r, bool bloom, bool masonry = true) {
   using namespace urfa;
   const unsigned fbo = makeTargetFbo();
   glBindFramebuffer(kGlFramebuffer, fbo);
@@ -103,7 +103,9 @@ std::vector<unsigned char> renderScene(urfa::Renderer& r, bool bloom) {
   // Kamera biraz yukarıda: beyaz kutunun güneşli üst yüzü görünür (parlayan yüzey).
   const Vec3 eye{0.0f, 3.0f, 0.0f}, target{0.0f, 1.0f, 10.0f};
   r.beginFrame(eye, target, Color{0.30f, 0.30f, 0.32f});
-  r.setSurface(pbrOf(Material::Stone));
+  PbrSurface stone = pbrOf(Material::Stone);
+  stone.masonry = masonry;
+  r.setSurface(stone);
   r.box({0.0f, 1.0f, 10.0f}, {0.9f, 1.0f, 0.9f}, Color{1.0f, 1.0f, 1.0f});
   // Su (mod 2) ve metal (Gold) yüzeyleri de aynı karede: GPU yolu bunları da kapsamalı.
   r.setSurface(pbrOf(Material::Water));
@@ -146,6 +148,7 @@ int main() {
   }
   const auto off = renderScene(r, false);
   const auto on = renderScene(r, true);
+  const auto plain = renderScene(r, true, false);
   const double sOff = luminanceSum(off), sOn = luminanceSum(on);
   std::printf("luminance off=%.0f on=%.0f ratio=%.4f\n", sOff, sOn, sOn / sOff);
   // İnceleme için ham RGBA dosyaları (alt satır üstte olacak şekilde okunur).
@@ -168,6 +171,15 @@ int main() {
     std::puts("FAIL: bloom gokyuzunu yikadi");
     return 1;
   }
-  std::puts("OK: bloom parlak yuzeyi aydinlatiyor, gokyuzu korunuyor");
+  // Normal haritası taş yüzeyde ayrıntı eklemeli; gökyüzü etkilenmemeli.
+  double mapDiff = 0.0;
+  for (size_t i = 0; i < on.size(); ++i) mapDiff += std::fabs(static_cast<double>(on[i]) - plain[i]);
+  mapDiff /= static_cast<double>(on.size());
+  std::printf("normal map mean diff=%.3f\n", mapDiff);
+  if (!(mapDiff > 0.05)) {
+    std::puts("FAIL: kesme taş normal haritası etkisiz");
+    return 1;
+  }
+  std::puts("OK: bloom parlak yuzeyi aydinlatiyor, gokyuzu korunuyor, normal harita uygulaniyor");
   return 0;
 }

@@ -27,9 +27,9 @@ PbrSurface pbrOf(Material m) {
     case Material::Trousers:  return {0.0f, 0.9f, false};   // şalvar kumaşı
     case Material::Shoe:      return {0.0f, 0.7f, false};
     case Material::Kefiye:    return {0.0f, 0.95f, false};  // kumaş
-    case Material::Stone:     return {0.0f, 0.9f, false};   // kireçtaşı
-    case Material::StoneDark: return {0.0f, 0.85f, false};
-    case Material::Pavement:  return {0.0f, 0.85f, false};
+    case Material::Stone:     return {0.0f, 0.9f, false, true};   // kireçtaşı
+    case Material::StoneDark: return {0.0f, 0.85f, false, true};
+    case Material::Pavement:  return {0.0f, 0.85f, false, true};
     case Material::Water:     return {0.0f, 0.05f, true};   // durgun su
     case Material::Awning:    return {0.0f, 0.9f, false};   // tente bezi
     case Material::Wood:      return {0.0f, 0.7f, false};
@@ -41,9 +41,9 @@ PbrSurface pbrOf(Material m) {
     case Material::Fish:      return {0.0f, 0.4f, false};
     case Material::Kofte:     return {0.0f, 0.6f, false};
     case Material::Trim:      return {0.6f, 0.35f, false};  // işleme şerit
-    case Material::Adobe:     return {0.0f, 0.95f, false};
-    case Material::Basalt:    return {0.0f, 0.8f, false};
-    case Material::Brick:     return {0.0f, 0.9f, false};
+    case Material::Adobe:     return {0.0f, 0.95f, false, true};
+    case Material::Basalt:    return {0.0f, 0.8f, false, true};
+    case Material::Brick:     return {0.0f, 0.9f, false, true};
     case Material::Cloth:     return {0.0f, 0.95f, false};
     case Material::Copper:    return {1.0f, 0.35f, false};  // bakır
   }
