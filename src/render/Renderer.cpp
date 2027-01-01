@@ -46,6 +46,24 @@ using GLchar = char;
 #define GL_COLOR_ATTACHMENT0 0x8CE0
 #define GL_DEPTH_ATTACHMENT 0x8D00
 #define GL_DEPTH_COMPONENT16 0x81A5
+#ifndef GL_COLOR_ATTACHMENT1
+#define GL_COLOR_ATTACHMENT1 0x8CE1
+#endif
+#ifndef GL_DEPTH_COMPONENT24
+#define GL_DEPTH_COMPONENT24 0x81A6
+#endif
+#ifndef GL_DEPTH_COMPONENT
+#define GL_DEPTH_COMPONENT 0x1902
+#endif
+#ifndef GL_UNSIGNED_INT
+#define GL_UNSIGNED_INT 0x1405
+#endif
+#ifndef GL_NEAREST
+#define GL_NEAREST 0x2600
+#endif
+#ifndef GL_TEXTURE3
+#define GL_TEXTURE3 0x84C3
+#endif
 #define GL_TEXTURE_2D 0x0DE1
 #define GL_TEXTURE0 0x84C0
 #define GL_TEXTURE1 0x84C1
@@ -112,6 +130,7 @@ GFX_FN(void, glBindFramebuffer, GLenum, GLuint)
 GFX_FN(GLenum, glCheckFramebufferStatus, GLenum)
 GFX_FN(void, glFramebufferTexture2D, GLenum, GLenum, GLenum, GLuint, GLint)
 GFX_FN(void, glFramebufferRenderbuffer, GLenum, GLenum, GLenum, GLuint)
+GFX_FN(void, glDrawBuffers, GLsizei, const GLenum*)
 GFX_FN(void, glGenRenderbuffers, GLsizei, GLuint*)
 GFX_FN(void, glDeleteRenderbuffers, GLsizei, const GLuint*)
 GFX_FN(void, glBindRenderbuffer, GLenum, GLuint)
@@ -152,7 +171,7 @@ bool loadGl() {
   GFX_LOAD(glGenFramebuffers) GFX_LOAD(glDeleteFramebuffers) GFX_LOAD(glBindFramebuffer)
   GFX_LOAD(glCheckFramebufferStatus) GFX_LOAD(glFramebufferTexture2D) GFX_LOAD(glFramebufferRenderbuffer)
   GFX_LOAD(glGenRenderbuffers) GFX_LOAD(glDeleteRenderbuffers) GFX_LOAD(glBindRenderbuffer)
-  GFX_LOAD(glRenderbufferStorage) GFX_LOAD(glGenTextures) GFX_LOAD(glDeleteTextures)
+  GFX_LOAD(glRenderbufferStorage) GFX_LOAD(glDrawBuffers) GFX_LOAD(glGenTextures) GFX_LOAD(glDeleteTextures)
   GFX_LOAD(glBindTexture) GFX_LOAD(glTexImage2D) GFX_LOAD(glTexParameteri) GFX_LOAD(glActiveTexture) GFX_LOAD(glGenerateMipmap)
 #undef GFX_LOAD
   return true;
@@ -206,6 +225,7 @@ uniform float uFogNear;
 uniform float uFogFar;
 uniform float uWetness;
 out vec4 fragColor;
+layout(location = 1) out vec4 fragMask;  // r: yansıma maskesi, gba: normal (SSR için)
 in vec4 vMat;
 uniform sampler2D uNormalMap;
 uniform vec3 uLightDir;
@@ -303,6 +323,7 @@ void main() {
   // Overlay colors must remain unchanged.
   if (uFogNear < 0.0) {
     fragColor = vec4(vColor, 1.0);
+    fragMask = vec4(0.0);
     return;
   }
   vec3 base = vColor;
@@ -381,6 +402,8 @@ void main() {
   float hg = (1.0 - g*g) / (4.0 * 3.14159265 * pow(1.0 + g*g - 2.0*g*cosT, 1.5));
   float sunScatter = 1.0 - exp(-d * 0.006 * heightDensity);
   fogTint += uSunCol * hg * 0.9 * sunScatter * uPbrDetail;
+  float reflMask = vMat.z > 1.5 ? 1.0 : clamp(wetMask * 0.5 + (vMat.z > 0.5 ? vMat.x * 0.35 : 0.0), 0.0, 1.0);
+  fragMask = vec4(reflMask, N * 0.5 + 0.5);
   fragColor = vec4(max(mix(lit, fogTint, f), vec3(0.0)), 1.0);
 }
 )";
@@ -439,15 +462,68 @@ void main() {
 }
 )";
 
+const char* kSsrFrag = R"(
+in vec2 vUv;
+uniform sampler2D uScene;
+uniform sampler2D uDepth;
+uniform sampler2D uMask;
+uniform mat4 uInvViewProj;
+uniform mat4 uViewProj;
+uniform vec3 uEye;
+out vec4 fragColor;
+vec3 worldAt(vec2 uv, float d) {
+  vec4 w = uInvViewProj * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
+  return w.xyz / w.w;
+}
+void main() {
+  // Yalnızca yansıtıcı yüzeyler (su, ıslak zemin, metal) için ekran uzayı ışın izleme.
+  vec4 m = texture(uMask, vUv);
+  fragColor = vec4(0.0);
+  if (m.r < 0.02) return;
+  float d0 = texture(uDepth, vUv).r;
+  if (d0 >= 0.9999) return;
+  vec3 n = normalize(m.gba * 2.0 - 1.0);
+  vec3 p = worldAt(vUv, d0);
+  vec3 v = normalize(uEye - p);
+  float ndv = max(dot(n, v), 0.0);
+  vec3 r = reflect(-v, n);
+  vec3 pos = p + n * 0.05;
+  for (int i = 0; i < 48; ++i) {
+    float stepLen = 0.25 * (1.0 + float(i) * 0.05);
+    pos += r * stepLen;
+    vec4 clip = uViewProj * vec4(pos, 1.0);
+    if (clip.w <= 0.0) return;
+    vec2 suv = clip.xy / clip.w * 0.5 + 0.5;
+    if (any(lessThan(suv, vec2(0.0))) || any(greaterThan(suv, vec2(1.0)))) return;
+    float sd = texture(uDepth, suv).r;
+    if (sd >= 0.9999) continue;
+    // Işın, sahnedeki yüzeyin arkasında ve kalınlık içindeyse isabet.
+    float sceneDist = length(worldAt(suv, sd) - uEye);
+    float rayDist = length(pos - uEye);
+    // Kalınlık eşiği adım uzunluğuna bağlı: ışın ince bir duvarı iki örnek arasında geçmesin.
+    if (rayDist > sceneDist && rayDist - sceneDist < stepLen * 1.5 + 0.3) {
+      float fade = smoothstep(0.0, 0.1, min(min(suv.x, 1.0 - suv.x), min(suv.y, 1.0 - suv.y)));
+      float fresnel = 0.04 + 0.96 * pow(1.0 - ndv, 5.0);
+      fragColor = vec4(texture(uScene, suv).rgb, clamp(m.r * fresnel * fade, 0.0, 1.0));
+      return;
+    }
+  }
+}
+)";
+
 const char* kCompositeFrag = R"(
 in vec2 vUv;
 uniform sampler2D uScene;
 uniform sampler2D uBloom;
+uniform sampler2D uSsr;
 uniform float uStrength;
 out vec4 fragColor;
 void main() {
+  // SSR yansıması sahne rengini (isabet varsa) örter; bloom ve kırpma sonra gelir.
+  vec4 ssr = texture(uSsr, vUv);
+  vec3 scene = mix(texture(uScene, vUv).rgb, ssr.rgb, ssr.a);
   // Ekran 1'de kırpılır (LDR ile aynı görünüm); HDR'nin farkı bloom'a yansır.
-  vec3 c = min(texture(uScene, vUv).rgb, vec3(1.0)) + texture(uBloom, vUv).rgb * uStrength;
+  vec3 c = min(scene, vec3(1.0)) + texture(uBloom, vUv).rgb * uStrength;
   fragColor = vec4(min(c, vec3(1.0)), 1.0);
 }
 )";
@@ -574,7 +650,15 @@ bool Renderer::initPost() {
   brightProgram_ = linkProgram(kPostVert, kBrightFrag);
   blurProgram_ = linkProgram(kPostVert, kBlurFrag);
   compositeProgram_ = linkProgram(kPostVert, kCompositeFrag);
-  if (!brightProgram_ || !blurProgram_ || !compositeProgram_) return false;
+  ssrProgram_ = linkProgram(kPostVert, kSsrFrag);
+  if (!brightProgram_ || !blurProgram_ || !compositeProgram_ || !ssrProgram_) return false;
+  uSsrScene_ = glGetUniformLocation(ssrProgram_, "uScene");
+  uSsrDepth_ = glGetUniformLocation(ssrProgram_, "uDepth");
+  uSsrMask_ = glGetUniformLocation(ssrProgram_, "uMask");
+  uSsrInvVP_ = glGetUniformLocation(ssrProgram_, "uInvViewProj");
+  uSsrVP_ = glGetUniformLocation(ssrProgram_, "uViewProj");
+  uSsrEye_ = glGetUniformLocation(ssrProgram_, "uEye");
+  uCompSsr_ = glGetUniformLocation(compositeProgram_, "uSsr");
   uBrightSrc_ = glGetUniformLocation(brightProgram_, "uSrc");
   uBrightThr_ = glGetUniformLocation(brightProgram_, "uThreshold");
   uBlurSrc_ = glGetUniformLocation(blurProgram_, "uSrc");
@@ -622,14 +706,30 @@ bool Renderer::buildTargets(bool hdr) {
   const GLint sceneFormat = hdr ? GL_RGBA16F : GL_RGBA8;
   const GLenum sceneType = hdr ? GL_FLOAT : GL_UNSIGNED_BYTE;
   makeColor(sceneColor_, sceneW_, sceneH_, sceneFormat, sceneType);
-  glGenRenderbuffers(1, &sceneDepth_);
-  glBindRenderbuffer(GL_RENDERBUFFER, sceneDepth_);
-  glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, sceneW_, sceneH_);
+  makeColor(maskTex_, sceneW_, sceneH_, GL_RGBA8, GL_UNSIGNED_BYTE);
+  // Derinlik dokusu: SSR sahneyi örnekleyebilsin diye renderbuffer yerine doku.
+  glGenTextures(1, &sceneDepth_);
+  glBindTexture(GL_TEXTURE_2D, sceneDepth_);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, sceneW_, sceneH_, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
   glGenFramebuffers(1, &sceneFbo_);
   glBindFramebuffer(GL_FRAMEBUFFER, sceneFbo_);
   glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sceneColor_, 0);
-  glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, sceneDepth_);
+  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, maskTex_, 0);
+  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, sceneDepth_, 0);
+  const GLenum drawBufs[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+  glDrawBuffers(2, drawBufs);
   bool ok = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+  if (ok) {
+    makeColor(ssrTex_, sceneW_, sceneH_, sceneFormat, sceneType);
+    glGenFramebuffers(1, &ssrFbo_);
+    glBindFramebuffer(GL_FRAMEBUFFER, ssrFbo_);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, ssrTex_, 0);
+    ok = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+  }
   for (int i = 0; i < 2 && ok; ++i) {
     makeColor(bloomTex_[i], bloomW_, bloomH_, GL_RGBA8, GL_UNSIGNED_BYTE);
     glGenFramebuffers(1, &bloomFbo_[i]);
@@ -647,9 +747,13 @@ bool Renderer::buildTargets(bool hdr) {
 
 void Renderer::releaseGlTargets() {
   if (bloomFbo_[0] || bloomFbo_[1]) glDeleteFramebuffers(2, bloomFbo_);
+  if (ssrFbo_) glDeleteFramebuffers(1, &ssrFbo_);
   if (sceneFbo_) glDeleteFramebuffers(1, &sceneFbo_);
-  if (sceneDepth_) glDeleteRenderbuffers(1, &sceneDepth_);
+  if (sceneDepth_) glDeleteTextures(1, &sceneDepth_);
   if (sceneColor_) glDeleteTextures(1, &sceneColor_);
+  if (maskTex_) glDeleteTextures(1, &maskTex_);
+  if (ssrTex_) glDeleteTextures(1, &ssrTex_);
+  ssrFbo_ = ssrTex_ = maskTex_ = 0;
   if (bloomTex_[0] || bloomTex_[1]) glDeleteTextures(2, bloomTex_);
   bloomFbo_[0] = bloomFbo_[1] = bloomTex_[0] = bloomTex_[1] = 0;
   sceneFbo_ = sceneDepth_ = sceneColor_ = 0;
@@ -669,6 +773,32 @@ void Renderer::composite() {
   glDisable(GL_DEPTH_TEST);
   glBindVertexArray(postVao_);
   glActiveTexture(GL_TEXTURE0);
+
+  // Ekran uzayı yansımaları: sahne, derinlik ve maske okunur, SSR hedefine yazılır.
+  glBindFramebuffer(GL_FRAMEBUFFER, ssrFbo_);
+  glViewport(0, 0, sceneW_, sceneH_);
+  if (ssr_) {
+    const Mat4 invVP = invert(viewProj_);
+    glUseProgram(ssrProgram_);
+    glUniform1i(uSsrScene_, 0);
+    glUniform1i(uSsrDepth_, 1);
+    glUniform1i(uSsrMask_, 2);
+    glUniformMatrix4fv(uSsrInvVP_, 1, GL_FALSE, invVP.m);
+    glUniformMatrix4fv(uSsrVP_, 1, GL_FALSE, viewProj_.m);
+    glUniform3f(uSsrEye_, eye_.x, eye_.y, eye_.z);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, sceneColor_);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, sceneDepth_);
+    glActiveTexture(GL_TEXTURE2);
+    glBindTexture(GL_TEXTURE_2D, maskTex_);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    glActiveTexture(GL_TEXTURE0);
+  } else {
+    // SSR kapalıyken hedef temizlenir; composite yansıma eklemez.
+    glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+  }
 
   glBindFramebuffer(GL_FRAMEBUFFER, bloomFbo_[0]);
   glViewport(0, 0, bloomW_, bloomH_);
@@ -695,11 +825,14 @@ void Renderer::composite() {
   glUseProgram(compositeProgram_);
   glUniform1i(uCompScene_, 0);
   glUniform1i(uCompBloom_, 1);
+  glUniform1i(uCompSsr_, 3);
   glUniform1f(uCompStrength_, 0.50f);
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, sceneColor_);
   glActiveTexture(GL_TEXTURE1);
   glBindTexture(GL_TEXTURE_2D, bloomTex_[0]);
+  glActiveTexture(GL_TEXTURE3);
+  glBindTexture(GL_TEXTURE_2D, ssrTex_);
   glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
   glActiveTexture(GL_TEXTURE0);
   glBindVertexArray(0);
@@ -716,7 +849,8 @@ void Renderer::shutdown() {
   if (brightProgram_) glDeleteProgram(brightProgram_);
   if (blurProgram_) glDeleteProgram(blurProgram_);
   if (compositeProgram_) glDeleteProgram(compositeProgram_);
-  postVao_ = postVbo_ = brightProgram_ = blurProgram_ = compositeProgram_ = 0;
+  if (ssrProgram_) glDeleteProgram(ssrProgram_);
+  postVao_ = postVbo_ = brightProgram_ = blurProgram_ = compositeProgram_ = ssrProgram_ = 0;
   postOk_ = false;
   for (auto& batch : trees_) {
     glDeleteVertexArrays(1, &batch.vao);

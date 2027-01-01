@@ -31,8 +31,12 @@ public:
   void setDetail(bool on) { detail_ = on; }
   // Bloom (parlak bölge yumuşatma): kapalıyken sahne doğrudan çizilir.
   void setBloom(bool on) { bloom_ = on; }
+  // Ekran uzayı yansımaları (SSR). DENEYSEL ve varsayılan kapalı: ışın isabetlerinde
+  // su yüzeyinde öz-isabet görülüyor. Yalnızca bloom/HDR hedefi açıkken etkilidir.
+  void setSsr(bool on) { ssr_ = on; }
   // Sahne hedefi yüksek dinamik aralıklı (RGBA16F) mi.
   bool hdrActive() const { return hdr_; }
+  bool ssrEnabled() const { return ssr_; }
 
 private:
   struct Vertex {
@@ -78,7 +82,12 @@ private:
   bool bloom_ = true, postOk_ = false;
   bool sceneBound_ = false, composited_ = true;
   int outerFbo_ = 0;  // çağıranın framebuffer'ı (genelde 0)
-  unsigned sceneFbo_ = 0, sceneColor_ = 0, sceneDepth_ = 0;
+  // sceneDepth_ artık bir derinlik dokusu (SSR okuyabilsin); maskTex_ yansıma maskesi (MRT #1).
+  unsigned sceneFbo_ = 0, sceneColor_ = 0, sceneDepth_ = 0, maskTex_ = 0;
+  unsigned ssrFbo_ = 0, ssrTex_ = 0, ssrProgram_ = 0;
+  int uSsrScene_ = -1, uSsrDepth_ = -1, uSsrMask_ = -1, uSsrInvVP_ = -1, uSsrVP_ = -1, uSsrEye_ = -1;
+  int uCompSsr_ = -1;
+  bool ssr_ = false;  // deneysel: öz-isabet sorunu çözülene kadar varsayılan kapalı
   unsigned bloomFbo_[2] = {0, 0}, bloomTex_[2] = {0, 0};
   int sceneW_ = 0, sceneH_ = 0, bloomW_ = 0, bloomH_ = 0;
   unsigned postVao_ = 0, postVbo_ = 0, brightProgram_ = 0, blurProgram_ = 0, compositeProgram_ = 0;

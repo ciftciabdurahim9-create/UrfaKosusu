@@ -93,12 +93,13 @@ unsigned makeTargetFbo() {
   return fbo;
 }
 
-std::vector<unsigned char> renderScene(urfa::Renderer& r, bool bloom, bool masonry = true) {
+std::vector<unsigned char> renderScene(urfa::Renderer& r, bool bloom, bool masonry = true, bool ssr = true) {
   using namespace urfa;
   const unsigned fbo = makeTargetFbo();
   glBindFramebuffer(kGlFramebuffer, fbo);
   r.setDetail(true);
   r.setBloom(bloom);
+  r.setSsr(ssr);
   r.resize(W, H);
   // Kamera biraz yukarıda: beyaz kutunun güneşli üst yüzü görünür (parlayan yüzey).
   const Vec3 eye{0.0f, 3.0f, 0.0f}, target{0.0f, 1.0f, 10.0f};
@@ -150,6 +151,22 @@ int main() {
   const auto on = renderScene(r, true);
   std::printf("hdr scene target: %s\n", r.hdrActive() ? "RGBA16F" : "RGBA8 (geri donus)");
   const auto plain = renderScene(r, true, false);
+  // SSR'ın etkisini bloom'dan ayırmak için aynı kareyi SSR kapalı render et.
+  const auto noSsr = renderScene(r, true, true, false);
+  {
+    long changed = 0; int maxd = 0;
+    for (size_t i = 0; i < on.size(); i += 4) {
+      int d = 0;
+      for (int c = 0; c < 3; ++c) d = std::max(d, std::abs(int(on[i + c]) - int(noSsr[i + c])));
+      if (d > 2) ++changed;
+      maxd = std::max(maxd, d);
+    }
+    std::printf("ssr effect: changed pixels=%ld max channel diff=%d\n", changed, maxd);
+    if (std::FILE* f = std::fopen("/tmp/bloom_nossr.rgba", "wb")) {
+      std::fwrite(noSsr.data(), 1, noSsr.size(), f);
+      std::fclose(f);
+    }
+  }
   const double sOff = luminanceSum(off), sOn = luminanceSum(on);
   std::printf("luminance off=%.0f on=%.0f ratio=%.4f\n", sOff, sOn, sOn / sOff);
   // İnceleme için ham RGBA dosyaları (alt satır üstte olacak şekilde okunur).
