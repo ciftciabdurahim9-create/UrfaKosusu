@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - test/urfa-2-stage1
+      - fix/android-gles3-frag-output-location
   workflow_dispatch:
 
 jobs:
