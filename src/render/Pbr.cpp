@@ -14,6 +14,7 @@ Light defaultLight() {
   L.dir = normalize(Vec3{0.45f, 1.0f, 0.25f});
   L.sun = {1.00f, 0.96f, 0.86f};
   L.ambient = {0.39f, 0.43f, 0.49f};
+  L.bounce = {0.30f, 0.22f, 0.15f};  // zeminden sıcak yansıma
   return L;
 }
 
@@ -102,9 +103,11 @@ Color shadePbr(const PbrSurface& s, Color albedo, Vec3 n, Vec3 v, const Light& L
   c.b = (kdB * albedo.b + specB) * L.sun.b * ndl;
 
   // Ortam ışığı (kapanma ile)
-  const float ambR = albedo.r * (1.0f - metal) * L.ambient.r * ao;
-  const float ambG = albedo.g * (1.0f - metal) * L.ambient.g * ao;
-  const float ambB = albedo.b * (1.0f - metal) * L.ambient.b * ao;
+  // Yarımküre ortam: üst yüzler gökyüzünü, alt yüzler zemin yansımasını alır.
+  const float sky = clamp01(n.y * 0.5f + 0.5f);
+  const float ambR = albedo.r * (1.0f - metal) * (L.bounce.r + (L.ambient.r - L.bounce.r) * sky) * ao;
+  const float ambG = albedo.g * (1.0f - metal) * (L.bounce.g + (L.ambient.g - L.bounce.g) * sky) * ao;
+  const float ambB = albedo.b * (1.0f - metal) * (L.bounce.b + (L.ambient.b - L.bounce.b) * sky) * ao;
   c.r += ambR;
   c.g += ambG;
   c.b += ambB;

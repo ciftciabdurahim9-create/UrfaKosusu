@@ -73,6 +73,19 @@ int main() {
     const Color grazView = shadePbr(w, dark, up, grazing, L, 1.0f, env);
     CHECK(grazView.r > normalView.r);
   }
+  // Yarımküre ortam: üst yüz gökyüzü (mavi), alt yüz zemin (sıcak) tonu alır
+  {
+    Light amb = L;
+    amb.sun = {0, 0, 0};
+    amb.ambient = {0.39f, 0.43f, 0.49f};
+    amb.bounce = {0.30f, 0.22f, 0.15f};
+    const PbrSurface s = pbrOf(Material::Stone);
+    const Color top = shadePbr(s, white, up, up, amb, 1.0f, Color{0, 0, 0});
+    const Color under = shadePbr(s, white, Vec3{0, -1, 0}, up, amb, 1.0f, Color{0, 0, 0});
+    CHECK(top.b > under.b);
+    CHECK(under.r > under.b);
+  }
+
   // Materyal tablosu: sınıf özellikleri
   CHECK(pbrOf(Material::Water).roughness < pbrOf(Material::Stone).roughness);
   CHECK(pbrOf(Material::Water).water && !pbrOf(Material::Stone).water);

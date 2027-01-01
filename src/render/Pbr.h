@@ -15,7 +15,8 @@ struct PbrSurface {
 struct Light {
   Vec3 dir;
   Color sun;
-  Color ambient;
+  Color ambient;  // gökyüzünden gelen (soğuk) ortam ışığı
+  Color bounce;   // zeminden yansıyan (sıcak) ortam ışığı
 };
 
 Light defaultLight();

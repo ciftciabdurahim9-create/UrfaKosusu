@@ -296,6 +296,14 @@ void drawScene(Renderer& r, const GameLogic& g, float t, std::vector<Prim>& scra
   for (const auto& o : g.obstacles()) {
     if (o.z < z - 10.0f || o.z > z + 130.0f) continue;
     const float lx = GameLogic::laneX(o.lane);
+    // Temas gölgesi (güneşin ters yönüne hafif kayık); Düşük kalitede kapalı.
+    if (q.pbrDetail && g.zoneAt(o.z) != ZoneKind::Swim) {
+      const float sup = g.supportAt(o.z);
+      const Color pave = colorOf(Material::Pavement);
+      r.setSurface(pbrOf(Material::Shadow));
+      r.box({lx-0.12f, (sup > 1.0f ? sup : 0.0f)+0.008f, o.z-0.10f}, {1.02f,0.006f,0.58f},
+            {pave.r*0.55f, pave.g*0.52f, pave.b*0.52f});
+    }
     const Color col = colorOf(obstacleMaterial(o.kind, o.region));
     r.setSurface(pbrOf(obstacleMaterial(o.kind, o.region)));
     switch (o.kind) {
