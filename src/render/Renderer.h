@@ -18,6 +18,7 @@ public:
   void box(Vec3 center, Vec3 half, Color color);
   void ramp(Vec3 center, Vec3 half, float rise, Color color);
   void obox(Vec3 center, Vec3 half, float pitch, Color color);  // X ekseni döndürmeli
+  void ellipsoid(Vec3 center, Vec3 radii, float pitch, Color color);  // yumuşak anatomik hacim
   void tri(const Vec3 p[3], const Vec3 n[3], Color color);  // skin'lenmiş üçgen
   void rain(Vec3 center, float time, int count);  // hafif, deterministik yağmur parçacıkları
   void setWetness(float amount) { wetness_ = amount < 0.0f ? 0.0f : (amount > 1.0f ? 1.0f : amount); }
