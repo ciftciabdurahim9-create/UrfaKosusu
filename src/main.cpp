@@ -59,6 +59,9 @@ void loadRunner(Runner& r) {
     return;
   }
   r.clipRun = findClip(r.model, "run");
+  // The free Vinish base bodies ship with Idle, Walk, Run and Wave.
+  // Use Walk as the run-cycle fallback when a dedicated Run clip is absent.
+  if (r.clipRun < 0) r.clipRun = findClip(r.model, "walk");
   r.clipJump = findClip(r.model, "jump");
   r.clipSlide = findClip(r.model, "slide");
   r.clipIdle = findClip(r.model, "idle");
