@@ -710,6 +710,7 @@ int main(int, char**) {
     runner.variant=save.selectedRunner;
     const QualityPreset preset = presetFor(save.quality);
     renderer.setDetail(preset.pbrDetail);
+    renderer.setBloom(preset.pbrDetail);
     menuButtons = ui::layoutMainMenu(W, H);
 
     // Çizim: dünya ekranları 3D sahne + HUD; menüler düz arka plan

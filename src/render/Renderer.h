@@ -29,6 +29,8 @@ public:
   void setSurface(const PbrSurface& s) { surface_ = s; }
   // Kalite: ortam kapanması ve su yansıması (Low'da kapalı).
   void setDetail(bool on) { detail_ = on; }
+  // Bloom (parlak bölge yumuşatma): kapalıyken sahne doğrudan çizilir.
+  void setBloom(bool on) { bloom_ = on; }
 
 private:
   struct Vertex {
@@ -58,6 +60,19 @@ private:
   PbrSurface surface_{0.0f, 0.9f, false};
   Light light_ = defaultLight();
   void flush();
+  bool initPost();
+  bool ensureTargets();
+  void releaseTargets();
+  void composite();
+  bool bloom_ = true, postOk_ = false;
+  bool sceneBound_ = false, composited_ = true;
+  int outerFbo_ = 0;  // çağıranın framebuffer'ı (genelde 0)
+  unsigned sceneFbo_ = 0, sceneColor_ = 0, sceneDepth_ = 0;
+  unsigned bloomFbo_[2] = {0, 0}, bloomTex_[2] = {0, 0};
+  int sceneW_ = 0, sceneH_ = 0, bloomW_ = 0, bloomH_ = 0;
+  unsigned postVao_ = 0, postVbo_ = 0, brightProgram_ = 0, blurProgram_ = 0, compositeProgram_ = 0;
+  int uBrightSrc_ = -1, uBrightThr_ = -1, uBlurSrc_ = -1, uBlurDir_ = -1;
+  int uCompScene_ = -1, uCompBloom_ = -1, uCompStrength_ = -1;
   Color shadeAt(Color albedo, Vec3 p, Vec3 n) const;
 };
 

@@ -38,6 +38,26 @@ using GLchar = char;
 #define GL_COMPILE_STATUS 0x8B81
 #define GL_LINK_STATUS 0x8B82
 #define GL_INFO_LOG_LENGTH 0x8B84
+#define GL_FRAMEBUFFER 0x8D40
+#define GL_FRAMEBUFFER_BINDING 0x8CA6
+#define GL_FRAMEBUFFER_COMPLETE 0x8CD5
+#define GL_RENDERBUFFER 0x8D41
+#define GL_COLOR_ATTACHMENT0 0x8CE0
+#define GL_DEPTH_ATTACHMENT 0x8D00
+#define GL_DEPTH_COMPONENT16 0x81A5
+#define GL_TEXTURE_2D 0x0DE1
+#define GL_TEXTURE0 0x84C0
+#define GL_TEXTURE1 0x84C1
+#define GL_RGBA 0x1908
+#define GL_RGBA8 0x8058
+#define GL_UNSIGNED_BYTE 0x1401
+#define GL_LINEAR 0x2601
+#define GL_TEXTURE_MAG_FILTER 0x2800
+#define GL_TEXTURE_MIN_FILTER 0x2801
+#define GL_TEXTURE_WRAP_S 0x2802
+#define GL_TEXTURE_WRAP_T 0x2803
+#define GL_CLAMP_TO_EDGE 0x812F
+#define GL_TRIANGLE_STRIP 0x0005
 
 #define GFX_FN(ret, name, ...) \
   using PFN_##name = ret (GFX_APIENTRY*)(__VA_ARGS__); \
@@ -78,6 +98,25 @@ GFX_FN(GLint, glGetUniformLocation, GLuint, const GLchar*)
 GFX_FN(void, glUniformMatrix4fv, GLint, GLsizei, GLboolean, const GLfloat*)
 GFX_FN(void, glUniform3f, GLint, GLfloat, GLfloat, GLfloat)
 GFX_FN(void, glUniform1f, GLint, GLfloat)
+GFX_FN(void, glUniform1i, GLint, GLint)
+GFX_FN(void, glUniform2f, GLint, GLfloat, GLfloat)
+GFX_FN(void, glGetIntegerv, GLenum, GLint*)
+GFX_FN(void, glGenFramebuffers, GLsizei, GLuint*)
+GFX_FN(void, glDeleteFramebuffers, GLsizei, const GLuint*)
+GFX_FN(void, glBindFramebuffer, GLenum, GLuint)
+GFX_FN(GLenum, glCheckFramebufferStatus, GLenum)
+GFX_FN(void, glFramebufferTexture2D, GLenum, GLenum, GLenum, GLuint, GLint)
+GFX_FN(void, glFramebufferRenderbuffer, GLenum, GLenum, GLenum, GLuint)
+GFX_FN(void, glGenRenderbuffers, GLsizei, GLuint*)
+GFX_FN(void, glDeleteRenderbuffers, GLsizei, const GLuint*)
+GFX_FN(void, glBindRenderbuffer, GLenum, GLuint)
+GFX_FN(void, glRenderbufferStorage, GLenum, GLenum, GLsizei, GLsizei)
+GFX_FN(void, glGenTextures, GLsizei, GLuint*)
+GFX_FN(void, glDeleteTextures, GLsizei, const GLuint*)
+GFX_FN(void, glBindTexture, GLenum, GLuint)
+GFX_FN(void, glTexImage2D, GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void*)
+GFX_FN(void, glTexParameteri, GLenum, GLenum, GLint)
+GFX_FN(void, glActiveTexture, GLenum)
 
 namespace {
 template <typename T>
@@ -103,7 +142,12 @@ bool loadGl() {
   GFX_LOAD(glCreateProgram) GFX_LOAD(glAttachShader) GFX_LOAD(glLinkProgram)
   GFX_LOAD(glGetProgramiv) GFX_LOAD(glGetProgramInfoLog) GFX_LOAD(glUseProgram)
   GFX_LOAD(glGetUniformLocation) GFX_LOAD(glUniformMatrix4fv) GFX_LOAD(glUniform3f)
-  GFX_LOAD(glUniform1f)
+  GFX_LOAD(glUniform1f) GFX_LOAD(glUniform1i) GFX_LOAD(glUniform2f) GFX_LOAD(glGetIntegerv)
+  GFX_LOAD(glGenFramebuffers) GFX_LOAD(glDeleteFramebuffers) GFX_LOAD(glBindFramebuffer)
+  GFX_LOAD(glCheckFramebufferStatus) GFX_LOAD(glFramebufferTexture2D) GFX_LOAD(glFramebufferRenderbuffer)
+  GFX_LOAD(glGenRenderbuffers) GFX_LOAD(glDeleteRenderbuffers) GFX_LOAD(glBindRenderbuffer)
+  GFX_LOAD(glRenderbufferStorage) GFX_LOAD(glGenTextures) GFX_LOAD(glDeleteTextures)
+  GFX_LOAD(glBindTexture) GFX_LOAD(glTexImage2D) GFX_LOAD(glTexParameteri) GFX_LOAD(glActiveTexture)
 #undef GFX_LOAD
   return true;
 }
@@ -246,9 +290,58 @@ GLuint compileShader(GLenum type, const char* body) {
   return s;
 }
 
-GLuint buildProgram() {
-  GLuint vs = compileShader(GL_VERTEX_SHADER, kVertBody);
-  GLuint fs = compileShader(GL_FRAGMENT_SHADER, kFragBody);
+const char* kPostVert = R"(
+layout(location = 0) in vec2 aPos;
+out vec2 vUv;
+void main() {
+  vUv = aPos * 0.5 + 0.5;
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}
+)";
+
+const char* kBrightFrag = R"(
+in vec2 vUv;
+uniform sampler2D uSrc;
+uniform float uThreshold;
+out vec4 fragColor;
+void main() {
+  vec3 c = texture(uSrc, vUv).rgb;
+  // Parlaklık luma ile ölçülür; gökyüzü gibi geniş açık alanlar eşiğin altında kalır.
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  fragColor = vec4(c * smoothstep(uThreshold, uThreshold + 0.10, l), 1.0);
+}
+)";
+
+const char* kBlurFrag = R"(
+in vec2 vUv;
+uniform sampler2D uSrc;
+uniform vec2 uDir;
+out vec4 fragColor;
+void main() {
+  vec3 s = texture(uSrc, vUv).rgb * 0.2270270;
+  s += texture(uSrc, vUv + uDir * 1.3846154).rgb * 0.3162162;
+  s += texture(uSrc, vUv - uDir * 1.3846154).rgb * 0.3162162;
+  s += texture(uSrc, vUv + uDir * 3.2307692).rgb * 0.0702703;
+  s += texture(uSrc, vUv - uDir * 3.2307692).rgb * 0.0702703;
+  fragColor = vec4(s, 1.0);
+}
+)";
+
+const char* kCompositeFrag = R"(
+in vec2 vUv;
+uniform sampler2D uScene;
+uniform sampler2D uBloom;
+uniform float uStrength;
+out vec4 fragColor;
+void main() {
+  vec3 c = texture(uScene, vUv).rgb + texture(uBloom, vUv).rgb * uStrength;
+  fragColor = vec4(min(c, vec3(1.0)), 1.0);
+}
+)";
+
+GLuint linkProgram(const char* vertBody, const char* fragBody) {
+  GLuint vs = compileShader(GL_VERTEX_SHADER, vertBody);
+  GLuint fs = compileShader(GL_FRAGMENT_SHADER, fragBody);
   if (!vs || !fs) {
     if (vs) glDeleteShader(vs);
     if (fs) glDeleteShader(fs);
@@ -271,6 +364,7 @@ GLuint buildProgram() {
   }
   return p;
 }
+GLuint buildProgram() { return linkProgram(kVertBody, kFragBody); }
 }  // namespace
 
 namespace urfa {
@@ -333,11 +427,142 @@ bool Renderer::init() {
   glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, stride,
                         reinterpret_cast<const void*>(6 * sizeof(float)));
   glEnable(GL_DEPTH_TEST);
+  postOk_ = initPost();
   return true;
+}
+
+bool Renderer::initPost() {
+  brightProgram_ = linkProgram(kPostVert, kBrightFrag);
+  blurProgram_ = linkProgram(kPostVert, kBlurFrag);
+  compositeProgram_ = linkProgram(kPostVert, kCompositeFrag);
+  if (!brightProgram_ || !blurProgram_ || !compositeProgram_) return false;
+  uBrightSrc_ = glGetUniformLocation(brightProgram_, "uSrc");
+  uBrightThr_ = glGetUniformLocation(brightProgram_, "uThreshold");
+  uBlurSrc_ = glGetUniformLocation(blurProgram_, "uSrc");
+  uBlurDir_ = glGetUniformLocation(blurProgram_, "uDir");
+  uCompScene_ = glGetUniformLocation(compositeProgram_, "uScene");
+  uCompBloom_ = glGetUniformLocation(compositeProgram_, "uBloom");
+  uCompStrength_ = glGetUniformLocation(compositeProgram_, "uStrength");
+  glGenVertexArrays(1, &postVao_);
+  glGenBuffers(1, &postVbo_);
+  glBindVertexArray(postVao_);
+  glBindBuffer(GL_ARRAY_BUFFER, postVbo_);
+  const float quad[8] = {-1.0f, -1.0f, 1.0f, -1.0f, -1.0f, 1.0f, 1.0f, 1.0f};
+  glBufferData(GL_ARRAY_BUFFER, sizeof(quad), quad, GL_STATIC_DRAW);
+  glEnableVertexAttribArray(0);
+  glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), nullptr);
+  glBindVertexArray(0);
+  return true;
+}
+
+// Sahne ve bloom hedefleri: RGBA8 renk + derinlik, yarı çözünürlükte iki bloom tamponu.
+bool Renderer::ensureTargets() {
+  if (sceneFbo_ && sceneW_ == width_ && sceneH_ == height_) return true;
+  releaseTargets();
+  sceneW_ = width_;
+  sceneH_ = height_;
+  bloomW_ = std::max(1, sceneW_ / 2);
+  bloomH_ = std::max(1, sceneH_ / 2);
+  auto makeColor = [](GLuint& tex, int w, int h) {
+    glGenTextures(1, &tex);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  };
+  makeColor(sceneColor_, sceneW_, sceneH_);
+  glGenRenderbuffers(1, &sceneDepth_);
+  glBindRenderbuffer(GL_RENDERBUFFER, sceneDepth_);
+  glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, sceneW_, sceneH_);
+  glGenFramebuffers(1, &sceneFbo_);
+  glBindFramebuffer(GL_FRAMEBUFFER, sceneFbo_);
+  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sceneColor_, 0);
+  glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, sceneDepth_);
+  bool ok = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+  for (int i = 0; i < 2 && ok; ++i) {
+    makeColor(bloomTex_[i], bloomW_, bloomH_);
+    glGenFramebuffers(1, &bloomFbo_[i]);
+    glBindFramebuffer(GL_FRAMEBUFFER, bloomFbo_[i]);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, bloomTex_[i], 0);
+    ok = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+  }
+  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  if (!ok) {
+    releaseTargets();
+    return false;
+  }
+  return true;
+}
+
+void Renderer::releaseTargets() {
+  if (bloomFbo_[0] || bloomFbo_[1]) glDeleteFramebuffers(2, bloomFbo_);
+  if (sceneFbo_) glDeleteFramebuffers(1, &sceneFbo_);
+  if (sceneDepth_) glDeleteRenderbuffers(1, &sceneDepth_);
+  if (sceneColor_) glDeleteTextures(1, &sceneColor_);
+  if (bloomTex_[0] || bloomTex_[1]) glDeleteTextures(2, bloomTex_);
+  bloomFbo_[0] = bloomFbo_[1] = bloomTex_[0] = bloomTex_[1] = 0;
+  sceneFbo_ = sceneDepth_ = sceneColor_ = 0;
+  sceneW_ = sceneH_ = 0;
+}
+
+// Parlak bölgeleri ayıkla, yarı çözünürlükte iki geçişli gauss ile bulanıklaştır,
+// sahneye ekleyip dış framebuffer'a yaz. Bu karede bir kez çalışır.
+void Renderer::composite() {
+  if (!sceneBound_ || composited_) return;
+  composited_ = true;
+  sceneBound_ = false;
+  glDisable(GL_DEPTH_TEST);
+  glBindVertexArray(postVao_);
+  glActiveTexture(GL_TEXTURE0);
+
+  glBindFramebuffer(GL_FRAMEBUFFER, bloomFbo_[0]);
+  glViewport(0, 0, bloomW_, bloomH_);
+  glUseProgram(brightProgram_);
+  glBindTexture(GL_TEXTURE_2D, sceneColor_);
+  glUniform1i(uBrightSrc_, 0);
+  glUniform1f(uBrightThr_, 0.80f);
+  glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+
+  glUseProgram(blurProgram_);
+  glUniform1i(uBlurSrc_, 0);
+  glBindFramebuffer(GL_FRAMEBUFFER, bloomFbo_[1]);
+  glBindTexture(GL_TEXTURE_2D, bloomTex_[0]);
+  glUniform2f(uBlurDir_, 1.0f / static_cast<float>(bloomW_), 0.0f);
+  glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+
+  glBindFramebuffer(GL_FRAMEBUFFER, bloomFbo_[0]);
+  glBindTexture(GL_TEXTURE_2D, bloomTex_[1]);
+  glUniform2f(uBlurDir_, 0.0f, 1.0f / static_cast<float>(bloomH_));
+  glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+
+  glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(outerFbo_));
+  glViewport(0, 0, width_, height_);
+  glUseProgram(compositeProgram_);
+  glUniform1i(uCompScene_, 0);
+  glUniform1i(uCompBloom_, 1);
+  glUniform1f(uCompStrength_, 0.50f);
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, sceneColor_);
+  glActiveTexture(GL_TEXTURE1);
+  glBindTexture(GL_TEXTURE_2D, bloomTex_[0]);
+  glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+  glActiveTexture(GL_TEXTURE0);
+  glBindVertexArray(0);
+  glEnable(GL_DEPTH_TEST);
 }
 
 void Renderer::shutdown() {
   if (!program_) return;
+  releaseTargets();
+  if (postVao_) glDeleteVertexArrays(1, &postVao_);
+  if (postVbo_) glDeleteBuffers(1, &postVbo_);
+  if (brightProgram_) glDeleteProgram(brightProgram_);
+  if (blurProgram_) glDeleteProgram(blurProgram_);
+  if (compositeProgram_) glDeleteProgram(compositeProgram_);
+  postVao_ = postVbo_ = brightProgram_ = blurProgram_ = compositeProgram_ = 0;
+  postOk_ = false;
   for (auto& batch : trees_) {
     glDeleteVertexArrays(1, &batch.vao);
     glDeleteBuffers(1, &batch.mesh);
@@ -364,6 +589,10 @@ void Renderer::resize(int widthPx, int heightPx) {
 
 void Renderer::beginFrame(Vec3 eye, Vec3 target, Color sky) {
   verts_.clear();
+  glGetIntegerv(GL_FRAMEBUFFER_BINDING, &outerFbo_);
+  sceneBound_ = bloom_ && postOk_ && ensureTargets();
+  composited_ = !sceneBound_;
+  glBindFramebuffer(GL_FRAMEBUFFER, sceneBound_ ? sceneFbo_ : static_cast<GLuint>(outerFbo_));
   for (auto& batch : trees_) batch.pending.clear();
   eye_ = eye;
   fog_ = sky;
@@ -534,10 +763,14 @@ void Renderer::rain(Vec3 center, float time, int count) {
   lit_ = oldLit;
 }
 
-void Renderer::endFrame() { flush(); }
+void Renderer::endFrame() {
+  flush();
+  composite();
+}
 
 void Renderer::beginOverlay(int widthPx, int heightPx) {
   flush();  // sahne çizildi
+  composite();  // HUD bloom'dan etkilenmesin diye sahne önce birleştirilir
   overlay_ = true;
   lit_ = false;
   viewProj_ = orthographic(0.0f, static_cast<float>(widthPx), static_cast<float>(heightPx), 0.0f, -10.0f, 10.0f);
