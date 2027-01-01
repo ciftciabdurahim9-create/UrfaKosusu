@@ -240,8 +240,17 @@ bool readFile(const std::string& path, std::vector<uint8_t>& out) {
 }
 
 int findClip(const ModelData& m, const std::string& name) {
+  // Asset libraries commonly export action names as "Run", "Idle", etc.
+  // Match case-insensitively so imported clips remain usable.
+  auto lower = [](const std::string& value) {
+    std::string result = value;
+    for (char& ch : result)
+      ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    return result;
+  };
+  const std::string wanted = lower(name);
   for (size_t i = 0; i < m.clips.size(); ++i)
-    if (m.clips[i].name == name) return static_cast<int>(i);
+    if (lower(m.clips[i].name) == wanted) return static_cast<int>(i);
   return -1;
 }
 
