@@ -960,6 +960,34 @@ void Renderer::ramp(Vec3 c, Vec3 h, float rise, Color col) {
   }
 }
 
+void Renderer::ellipsoid(Vec3 c, Vec3 radii, float pitch, Color col) {
+  constexpr int rings = 10;
+  constexpr int sectors = 14;
+  for (int lat = 0; lat < rings; ++lat) {
+    const float v0 = -1.57079632679f + 3.14159265359f * static_cast<float>(lat) / rings;
+    const float v1 = -1.57079632679f + 3.14159265359f * static_cast<float>(lat + 1) / rings;
+    for (int lon = 0; lon < sectors; ++lon) {
+      const float u0 = 6.28318530718f * static_cast<float>(lon) / sectors;
+      const float u1 = 6.28318530718f * static_cast<float>(lon + 1) / sectors;
+      auto point = [&](float v, float u, Vec3& p, Vec3& n) {
+        const float cv = std::cos(v), sv = std::sin(v);
+        const Vec3 local{radii.x * cv * std::cos(u), radii.y * sv, radii.z * cv * std::sin(u)};
+        const Vec3 normal = normalize({cv * std::cos(u) / std::max(0.001f,radii.x),
+                                       sv / std::max(0.001f,radii.y),
+                                       cv * std::sin(u) / std::max(0.001f,radii.z)});
+        p = c + rotPitch(local, pitch);
+        n = rotPitch(normal, pitch);
+      };
+      Vec3 p[4], n[4];
+      point(v0,u0,p[0],n[0]); point(v0,u1,p[1],n[1]);
+      point(v1,u1,p[2],n[2]); point(v1,u0,p[3],n[3]);
+      const Vec3 a[3]={p[0],p[1],p[2]}, na[3]={n[0],n[1],n[2]};
+      const Vec3 b[3]={p[0],p[2],p[3]}, nb[3]={n[0],n[2],n[3]};
+      tri(a,na,col); tri(b,nb,col);
+    }
+  }
+}
+
 void Renderer::obox(Vec3 c, Vec3 h, float pitch, Color col) {
   const float hs[3] = {h.x, h.y, h.z};
   // Her yüz için iki üçgen; arka yüz eleme kapalı olduğundan sarım önemli değil.
