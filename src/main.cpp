@@ -286,15 +286,44 @@ void drawWorld(Renderer& r, float z, float t, std::vector<Prim>& scratch, const 
   for (int i = c - kChunksBehind; i <= c + q.chunksAhead; ++i) {
     const int lod = (i > c + q.lodFrom || i < c) ? 1 : 0;
     buildChunk(i, scratch, lod);
-    if (regionOf(i) == Region::Balikligol || regionOf(i) == Region::Halfeti) {
-      const float tz = i * kChunkLen + 8.0f;
+    const Region region = regionOf(i);
+    const float z0 = static_cast<float>(i) * kChunkLen;
+    const bool architecturalDetail = (lod == 0) && q.pbrDetail;
+
+    // Fill the empty outer margins with a repeatable, low-cost vegetation layout.
+    // Trees sit beyond the street walls so they do not block the running lane.
+    if (region == Region::Balikligol || region == Region::Halfeti) {
+      for (float side : {-1.0f, 1.0f}) {
+        r.tree(side * 8.35f, z0 + 3.0f, i * 1.7f + (side > 0.0f ? 0.4f : 0.0f));
+        r.tree(side * 8.65f, z0 + 16.0f, i * 2.1f + (side > 0.0f ? 1.2f : 0.0f));
+      }
+      // Keep the original inner trees as a second vegetation layer.
+      const float tz = z0 + 8.0f;
       r.tree(4.85f, tz, static_cast<float>(i));
       if (i % 2 == 0) r.tree(-4.85f, tz + 10.0f, static_cast<float>(i) + 1.0f);
     }
 
-    const Region region = regionOf(i);
-    const float z0 = static_cast<float>(i) * kChunkLen;
-    const bool architecturalDetail = (lod == 0) && q.pbrDetail;
+    // Small planted clusters and stones make the roadside margins feel inhabited.
+    // They are visual-only and stay outside the gameplay corridor.
+    r.setSurface(pbrOf(region == Region::Harran || region == Region::Gobeklitepe ||
+                       region == Region::Kizilkoyun ? Material::Clay : Material::Ground));
+    for (int cluster = 0; cluster < 2; ++cluster) {
+      const float side = cluster == 0 ? -1.0f : 1.0f;
+      const float x = side * (8.0f + 0.35f * std::sin(i * 1.37f + cluster));
+      const float zz = z0 + (cluster == 0 ? 5.0f : 17.0f);
+      const float scale = 0.82f + 0.18f * std::sin(i * 0.91f + cluster * 2.0f);
+      if (region == Region::Harran || region == Region::Gobeklitepe ||
+          region == Region::Kizilkoyun) {
+        r.ellipsoid({x, 0.24f, zz}, {0.48f * scale, 0.25f, 0.66f * scale},
+                    0.08f * std::sin(i + cluster), Color{0.48f, 0.39f, 0.25f});
+      } else {
+        r.ellipsoid({x, 0.30f, zz}, {0.42f * scale, 0.34f, 0.58f * scale},
+                    0.10f * std::sin(i + cluster), Color{0.16f, 0.34f, 0.12f});
+        r.ellipsoid({x + side * 0.32f, 0.22f, zz + 0.22f},
+                    {0.30f * scale, 0.24f, 0.38f * scale},
+                    -0.08f, Color{0.22f, 0.40f, 0.15f});
+      }
+    }
     if (region == Region::Carsi) {
       for (float side : {-1.0f, 1.0f}) {
         drawCarsiHistoricHouse(r, side, z0 + 6.0f, architecturalDetail);
