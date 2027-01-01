@@ -321,7 +321,10 @@ void buildRegionChunk(Region r, int i, std::vector<Prim>& o, int lod) {
   const float zc = z0 + kChunkLen * 0.5f;
   const Style s = styleOf(r);
   o.push_back({{0.0f, isRoofChunk(i) ? -0.32f : -0.3f, zc}, {5.0f, 0.3f, kChunkLen * 0.5f}, s.floor});
-  addSideHouses(o, i, z0, s);
+  // Çarşı and Harran use dedicated facade/rounded-house meshes in main.cpp.
+  // Keep the generic box-house generator for the other regions only.
+  if (r != Region::Carsi && r != Region::Harran)
+    addSideHouses(o, i, z0, s);
   addRegionExtras(o, r, i, z0, lod == 0);
   if (isRoofChunk(i)) addRoofWalk(o, i, s);
   // Decorative street furniture stays outside the playable lanes.
@@ -331,18 +334,7 @@ void buildRegionChunk(Region r, int i, std::vector<Prim>& o, int lod) {
         const float z = z0 + 2.0f + k * 6.0f;
         o.push_back({{side * 4.75f, 0.07f, z}, {0.18f, 0.07f, 2.7f}, s.wall});
       }
-      if (r == Region::Harran) {
-        // Layered, tapering silhouettes evoke traditional beehive roofs.
-        for (int k = 0; k < 2; ++k) {
-          const float z = z0 + 7.0f + k * 13.0f;
-          for (int layer = 0; layer < 7; ++layer) {
-            const float radius = 1.65f - layer * 0.21f;
-            o.push_back({{side * 9.0f, 2.1f + layer * 0.38f, z},
-                         {radius, 0.20f, radius}, Material::Adobe});
-          }
-          o.push_back({{side * 9.0f, 1.0f, z}, {1.65f, 1.0f, 1.65f}, Material::Adobe});
-        }
-      }
+      // Harran beehive houses are drawn as smooth elliptical meshes in main.cpp.
       if (r == Region::Carsi || r == Region::Bakircilar || r == Region::GumrukHani) {
         for (int k = 0; k < 2; ++k) {
           const float z = z0 + 5.0f + k * 12.0f;
