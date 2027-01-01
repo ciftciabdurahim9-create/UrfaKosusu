@@ -248,6 +248,20 @@ vec3 masonryNormal(vec3 p, vec3 n) {
   return nX * w.x + nY * w.y + nZ * w.z;
 }
 
+// Prosedürel gökyüzü radyansı: ufuk/zenit gradyanı, zemin ve güneş lobu.
+// Renkler uFogColor'a göre ölçeklenir; böylece gece sahnesi karanlık kalır.
+vec3 skyEnv(vec3 r) {
+  float up = clamp(r.y, 0.0, 1.0);
+  vec3 horizon = uFogColor * vec3(1.05, 1.02, 0.96);
+  vec3 zenith = uFogColor * vec3(0.72, 0.86, 1.05);
+  vec3 c = mix(horizon, zenith, pow(up, 0.6));
+  vec3 ground = uBounceCol * 1.5;
+  c = mix(ground, c, smoothstep(-0.05, 0.05, r.y));
+  float s = max(dot(r, uLightDir), 0.0);
+  c += uSunCol * (pow(s, 8.0) * 0.35 + pow(s, 400.0) * 4.0);
+  return c;
+}
+
 vec3 shadeMaterial(vec3 albedo, vec3 p, vec3 n0, float metal, float rough, bool water, float masonry) {
   vec3 n = normalize(n0);
   vec3 v = normalize(uEye - p);
@@ -276,7 +290,7 @@ vec3 shadeMaterial(vec3 albedo, vec3 p, vec3 n0, float metal, float rough, bool 
   vec3 amb = mix(uBounceCol, uAmbCol, sky);
   c += albedo * (1.0 - m) * amb * ao;
   // Metal ortam yansıması (yaklaşık; CPU shadePbr ile aynı).
-  vec3 env = uPbrDetail > 0.5 ? uFogColor : vec3(0.0);
+  vec3 env = uPbrDetail > 0.5 ? skyEnv(reflect(-v, n)) : vec3(0.0);
   float ibl = m * (0.12 + 0.18 * (1.0 - clamp(rough, 0.0, 1.0)));
   c += albedo * ibl * ao * (0.5 + 0.5 * env);
   if (water) {
