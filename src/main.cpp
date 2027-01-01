@@ -494,11 +494,32 @@ void drawScene(Renderer& r, const GameLogic& g, float t, std::vector<Prim>& scra
           }
         }
         break;
-      case ObstacleKind::Hurdle:
+      case ObstacleKind::Hurdle: {
         r.box({lx, 0.4f, o.z}, {1.0f, 0.4f, 0.25f}, col);
+        // Raised side supports, worn top edge and region-colored end caps.
+        r.setSurface(pbrOf(Material::Wood));
+        for (float side : {-1.0f,1.0f}) {
+          r.box({lx+side*0.88f,0.48f,o.z},{0.10f,0.48f,0.31f},
+                {0.32f,0.20f,0.10f});
+          r.box({lx+side*0.88f,0.96f,o.z},{0.14f,0.06f,0.34f},
+                {0.62f,0.43f,0.24f});
+        }
+        if (o.region==Region::Harran) {
+          r.setSurface(pbrOf(Material::Clay));
+          r.box({lx,0.42f,o.z},{0.72f,0.42f,0.24f},{0.66f,0.43f,0.25f});
+          r.box({lx,0.87f,o.z},{0.54f,0.05f,0.21f},{0.79f,0.58f,0.34f});
+        }
         break;
+      }
       case ObstacleKind::Overhead:
         r.box({lx, 2.0f, o.z}, {1.0f, 0.2f, 0.3f}, col);
+        r.setSurface(pbrOf(Material::Wood));
+        for (float side : {-1.0f,1.0f}) {
+          r.box({lx+side*0.83f,1.05f,o.z},{0.10f,1.05f,0.12f},
+                {0.35f,0.22f,0.11f});
+          r.box({lx+side*0.83f,2.22f,o.z},{0.16f,0.08f,0.20f},
+                {0.68f,0.48f,0.25f});
+        }
         break;
     }
   }
