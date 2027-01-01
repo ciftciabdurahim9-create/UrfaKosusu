@@ -52,10 +52,15 @@ void loadRunner(Runner& r) {
   std::string err;
   if (readAssetFile(kRunnerPath, bytes)) r.ok=loadGlb(bytes,r.model,err);
   if (!r.ok) {
-    // The bundled fallback GLB is a low-detail block figure. Use the articulated,
-    // rounded procedural character until a proper authored GLB is supplied.
-    r.fallback = false;
-    std::fprintf(stderr, "runner.glb bulunamadi; yarı-gercekci procedural karakter etkin.\n");
+    // Use the bundled rigged Urfa runner if a custom runner.glb is not installed.
+    bytes.clear();
+    err.clear();
+    if (readAssetFile("models/runner_fallback.glb", bytes))
+      r.ok = loadGlb(bytes, r.model, err);
+    r.fallback = r.ok;
+  }
+  if (!r.ok) {
+    std::fprintf(stderr, "Karakter GLB dosyalari yuklenemedi; procedural yedek etkin: %s\\n", err.c_str());
     return;
   }
   r.clipRun = findClip(r.model, "run");
