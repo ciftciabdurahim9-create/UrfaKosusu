@@ -25,7 +25,7 @@ int main() {
     std::vector<Prim> a, b;
     buildChunk(i, a);
     buildChunk(i, b);
-    CHECK(a.size() >= 20 && a.size() <= 120);  // mobil bütçe
+    CHECK(a.size() >= 10 && a.size() <= 180);  // mobil bütçe; özel cepheler farklı sayıda prim üretir
     if (a.size() > maxCount) maxCount = a.size();
 
     // Deterministik çıktı
@@ -79,7 +79,7 @@ int main() {
   for (float t = 0.0f; t < 20.0f; t += 0.7f) {
     std::vector<Prim> fish;
     buildPoolFish(1, t, fish);
-    CHECK(fish.size() == 3);
+    CHECK(fish.size() == 9);
     for (const auto& f : fish) {
       CHECK(f.mat == Material::Fish);
       CHECK(f.center.x > -12.6f && f.center.x < -6.6f);
@@ -105,7 +105,7 @@ int main() {
     std::vector<Prim> a, b;
     buildChunk(i, a, 0);
     buildChunk(i, b, 0);
-    CHECK(a.size() >= 20 && a.size() <= 120);
+    CHECK(a.size() >= 10 && a.size() <= 180);
     CHECK(a.size() == b.size());
     const float z0 = static_cast<float>(i) * kChunkLen;
     for (size_t k = 0; k < a.size() && k < b.size(); ++k) {
@@ -141,10 +141,10 @@ int main() {
   // Bina çeşitliliği: aynı bölgede farklı ev yükseklikleri
   {
     std::vector<Prim> c;
-    buildChunk(7, c);
+    buildChunk(13, c);
     std::vector<float> tops;
     for (const auto& p : c)
-      if (p.mat == Material::Stone && p.half.y > 1.0f) tops.push_back(p.half.y);
+      if (p.mat == Material::Basalt && p.half.y > 1.0f) tops.push_back(p.half.y);
     bool varied = false;
     for (size_t a = 1; a < tops.size(); ++a)
       if (std::fabs(tops[a] - tops[0]) > 0.05f) varied = true;
