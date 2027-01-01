@@ -55,7 +55,7 @@ void loadRunner(Runner& r) {
     // The bundled fallback GLB is a low-detail block figure. Use the articulated,
     // rounded procedural character until a proper authored GLB is supplied.
     r.fallback = false;
-    std::fprintf(stderr, "runner.glb bulunamadi; yarı-gercekci procedural karakter etkin.\\n");
+    std::fprintf(stderr, "runner.glb bulunamadi; yarı-gercekci procedural karakter etkin.\n");
     return;
   }
   r.clipRun = findClip(r.model, "run");
