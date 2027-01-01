@@ -139,7 +139,13 @@ void buildPoolFish(int i, float t, std::vector<Prim>& o) {
     const float fx = kPoolX + 1.8f * std::sin(t * 0.6f + ph);
     const float fz = zc + 8.0f * std::sin(t * 0.35f + ph * 1.7f);
     const float fy = -0.12f + 0.03f * std::sin(t * 2.0f + ph);
-    o.push_back({{fx, fy, fz}, {0.35f, 0.1f, 0.12f}, Material::Fish});
+    // Fish travel along Z, so the long body axis and tail must also follow Z.
+    const float swim = std::cos(t * 0.35f + ph * 1.7f);
+    const float yaw = swim >= 0.0f ? 1.0f : -1.0f;
+    const float bob = 0.025f * std::sin(t * 3.2f + ph);
+    o.push_back({{fx, fy, fz}, {0.12f, 0.075f, 0.34f}, Material::Fish});
+    o.push_back({{fx, fy + 0.012f, fz - yaw * 0.25f}, {0.17f, 0.035f, 0.10f}, Material::Fish});
+    o.push_back({{fx, fy + 0.085f + bob, fz + yaw * 0.02f}, {0.055f, 0.045f, 0.12f}, Material::Fish});
   }
 }
 
@@ -431,8 +437,10 @@ void buildPoolFishTails(int i, float t, std::vector<Prim>& o) {
     const float fx = kPoolX + 1.8f * std::sin(t * 0.6f + ph);
     const float fz = zc + 8.0f * std::sin(t * 0.35f + ph * 1.7f);
     const float fy = -0.12f + 0.03f * std::sin(t * 2.0f + ph);
-    const float dir = std::cos(t * 0.35f + ph * 1.7f) >= 0.0f ? -1.0f : 1.0f;  // kuyruk hareket yönünün arkasında
-    o.push_back({{fx, fy, fz + dir * 0.4f}, {0.12f, 0.08f, 0.1f}, Material::Fish});
+    const float dir = std::cos(t * 0.35f + ph * 1.7f) >= 0.0f ? -1.0f : 1.0f;
+    const float wag = 0.07f * std::sin(t * 7.0f + ph);
+    // Tail fin trails behind the swimming direction and gently oscillates.
+    o.push_back({{fx + wag, fy, fz + dir * 0.43f}, {0.10f, 0.075f, 0.16f}, Material::Fish});
   }
 }
 
