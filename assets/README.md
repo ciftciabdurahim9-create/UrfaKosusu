@@ -2,7 +2,7 @@
 
 ## Karakter modeli
 - Ana model yolu: `assets/models/runner.glb`. Bu dosya kullanıcı tarafından hazırlanmış tam karakter modeli olarak eklendiğinde kullanılır.
-- Yedek model: `assets/models/runner_fallback.glb`. Depoda bulunan ve test edilen GLB karakteridir; ana model yoksa oyun bunu yükler.
+- Yedek model: `assets/models/runner_fallback.glb`. Depoda bulunan, iskeletli ve animasyonlu Urfa koşucusu GLB modelidir; `runner.glb` yoksa oyun bunu yükler.
 - Kaynak model Blender'da hazırlanıp glTF 2.0 (.glb) olarak dışa aktarılır. Ayarlar: yalnızca deform kemikleri, Apply Modifiers açık, Y-up, TRIANGLES.
 - Runtime klip adları: `idle`, `run`, `jump`, `slide`, `swim`, `hit`, `fall`. Yedek model testleri yedi klibin tamamını ve 77 örnek animasyon karesini kontrol eder.
 - Yalnızca TRS düğüm dönüşümleri ve LINEAR/STEP kanal interpolasyonu desteklenir; CUBICSPLINE desteklenmez.
