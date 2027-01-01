@@ -117,6 +117,162 @@ void drawLathe(Renderer& r, Vec3 c, float radius, float height, Color col, bool 
   }
 }
 
+
+void drawOvalWall(Renderer& r, float x, float z, float baseY, float rx, float rz,
+                  float height, Color color, bool detailed) {
+  const int sides = detailed ? 18 : 9;
+  const int rings = detailed ? 8 : 4;
+  for (int j = 0; j < rings; ++j) {
+    for (int k = 0; k < sides; ++k) {
+      Vec3 p[4], n[4];
+      for (int v = 0; v < 4; ++v) {
+        const float u = static_cast<float>(j + (v >= 2)) / rings;
+        const float a = 6.2831853f * (k + (v == 1 || v == 2)) / sides;
+        const float taper = 1.0f - 0.035f * u + 0.012f * std::sin(u * 3.14159265f);
+        p[v] = {x + rx * taper * std::cos(a), baseY + height * u,
+                z + rz * taper * std::sin(a)};
+        n[v] = normalize(Vec3{std::cos(a) / rx, 0.045f,
+                              std::sin(a) / rz});
+      }
+      const float shade = 0.985f + 0.025f * std::sin((j + 1) * 1.7f + k * 0.63f);
+      const Color face{color.r * shade, color.g * shade, color.b * shade};
+      const Vec3 p0[3] = {p[0], p[1], p[2]}, n0[3] = {n[0], n[1], n[2]};
+      const Vec3 p1[3] = {p[0], p[2], p[3]}, n1[3] = {n[0], n[2], n[3]};
+      r.tri(p0, n0, face);
+      r.tri(p1, n1, face);
+    }
+  }
+}
+
+void drawOvalDome(Renderer& r, float x, float z, float baseY, float rx, float rz,
+                  float height, Color color, bool detailed) {
+  const int sides = detailed ? 20 : 10;
+  const int rings = detailed ? 10 : 5;
+  for (int j = 0; j < rings; ++j) {
+    const float u0 = static_cast<float>(j) / rings;
+    const float u1 = static_cast<float>(j + 1) / rings;
+    for (int k = 0; k < sides; ++k) {
+      const float a0 = 6.2831853f * k / sides;
+      const float a1 = 6.2831853f * (k + 1) / sides;
+      auto point = [&](float u, float a, Vec3& p, Vec3& n) {
+        const float angle = u * 1.57079632679f;
+        const float radial = std::cos(angle);
+        p = {x + rx * radial * std::cos(a), baseY + height * u,
+             z + rz * radial * std::sin(a)};
+        n = normalize(Vec3{radial * std::cos(a) / rx,
+                           std::sin(angle) / height,
+                           radial * std::sin(a) / rz});
+      };
+      Vec3 p[4], n[4];
+      point(u0, a0, p[0], n[0]);
+      point(u0, a1, p[1], n[1]);
+      point(u1, a1, p[2], n[2]);
+      point(u1, a0, p[3], n[3]);
+      const float shade = (j % 2 == 0 ? 1.015f : 0.975f) +
+                          0.012f * std::sin(k * 0.8f + j);
+      const Color face{color.r * shade, color.g * shade, color.b * shade};
+      const Vec3 p0[3] = {p[0], p[1], p[2]}, n0[3] = {n[0], n[1], n[2]};
+      r.tri(p0, n0, face);
+      if (j + 1 < rings) {
+        const Vec3 p1[3] = {p[0], p[2], p[3]}, n1[3] = {n[0], n[2], n[3]};
+        r.tri(p1, n1, face);
+      }
+    }
+  }
+}
+
+// Urfa stone courtyard homes: flat terrace roofs, carved-looking door arches and windows.
+void drawCarsiHistoricHouse(Renderer& r, float side, float zc, bool detailed) {
+  const float x = side * 8.85f;
+  const float halfW = 1.55f;
+  const float halfD = 2.05f;
+  const float height = 3.45f + 0.22f * std::sin(zc * 0.09f + side);
+  const Color wall{0.70f, 0.62f, 0.49f};
+  const Color trim{0.79f, 0.70f, 0.55f};
+
+  r.setSurface(pbrOf(Material::Stone));
+  r.box({x, height * 0.5f, zc}, {halfW, height * 0.5f, halfD}, wall);
+  r.setSurface(pbrOf(Material::StoneDark));
+  r.box({x, height + 0.10f, zc}, {halfW + 0.10f, 0.10f, halfD + 0.10f},
+        colorOf(Material::StoneDark));
+  r.setSurface(pbrOf(Material::Stone));
+  r.box({x, height + 0.30f, zc - halfD + 0.13f}, {halfW, 0.17f, 0.13f}, trim);
+  r.box({x, height + 0.30f, zc + halfD - 0.13f}, {halfW, 0.17f, 0.13f}, trim);
+  r.box({x - side * (halfW - 0.13f), height + 0.30f, zc},
+        {0.13f, 0.17f, halfD}, trim);
+  r.box({x + side * (halfW - 0.13f), height + 0.30f, zc},
+        {0.13f, 0.17f, halfD}, trim);
+
+  if (!detailed) return;
+
+  const float faceX = x - side * (halfW + 0.012f);
+  const float panelX = faceX + side * 0.045f;
+  r.setSurface(pbrOf(Material::Wood));
+  r.box({panelX, 0.86f, zc}, {0.045f, 0.84f, 0.36f},
+        Color{0.27f, 0.13f, 0.075f});
+
+  r.setSurface(pbrOf(Material::Stone));
+  for (float offset : {-0.45f, 0.45f})
+    r.box({panelX, 0.88f, zc + offset}, {0.10f, 0.91f, 0.09f}, trim);
+  for (int seg = 0; seg <= 6; ++seg) {
+    const float a = 3.14159265f * seg / 6.0f;
+    r.box({panelX, 1.72f + 0.34f * std::sin(a),
+           zc + 0.45f * std::cos(a)}, {0.10f, 0.105f, 0.11f}, trim);
+  }
+
+  const float wz = zc - 1.18f;
+  r.setSurface(pbrOf(Material::Wood));
+  r.box({panelX, 2.53f, wz}, {0.045f, 0.34f, 0.25f},
+        Color{0.17f, 0.12f, 0.085f});
+  r.setSurface(pbrOf(Material::Stone));
+  r.box({panelX, 2.91f, wz}, {0.10f, 0.07f, 0.34f}, trim);
+  r.box({panelX, 2.15f, wz}, {0.10f, 0.07f, 0.34f}, trim);
+  for (float offset : {-0.29f, 0.29f})
+    r.box({panelX, 2.53f, wz + offset}, {0.10f, 0.43f, 0.055f}, trim);
+  r.setSurface(pbrOf(Material::Wood));
+  for (int bar = -1; bar <= 1; ++bar)
+    r.box({panelX + side * 0.012f, 2.53f, wz + bar * 0.13f},
+          {0.022f, 0.30f, 0.025f}, Color{0.40f, 0.25f, 0.13f});
+}
+
+// Harran beehive houses: genuinely curved elliptical adobe walls and domes, not stacked cubes.
+void drawHarranOvalHouse(Renderer& r, float side, float zc, bool detailed) {
+  const float x = side * 8.85f;
+  const float rx = 1.48f;
+  const float rz = 1.68f;
+  const float wallH = 2.45f;
+  const Color adobe = colorOf(Material::Adobe);
+
+  r.setSurface(pbrOf(Material::StoneDark));
+  drawOvalWall(r, x, zc, 0.0f, rx + 0.07f, rz + 0.07f, 0.16f,
+               colorOf(Material::StoneDark), detailed);
+  r.setSurface(pbrOf(Material::Adobe));
+  drawOvalWall(r, x, zc, 0.12f, rx, rz, wallH - 0.12f, adobe, detailed);
+  drawOvalDome(r, x, zc, wallH, rx, rz, 2.25f, adobe, detailed);
+
+  if (!detailed) return;
+
+  const float faceX = x - side * (rx * 0.985f);
+  const float panelX = faceX + side * 0.04f;
+  r.setSurface(pbrOf(Material::Wood));
+  r.box({panelX, 0.78f, zc}, {0.045f, 0.75f, 0.32f},
+        Color{0.25f, 0.12f, 0.065f});
+  r.setSurface(pbrOf(Material::Stone));
+  for (float offset : {-0.40f, 0.40f})
+    r.box({panelX, 0.80f, zc + offset}, {0.09f, 0.82f, 0.075f},
+          Color{0.67f, 0.56f, 0.42f});
+  for (int seg = 0; seg <= 6; ++seg) {
+    const float a = 3.14159265f * seg / 6.0f;
+    r.box({panelX, 1.55f + 0.28f * std::sin(a),
+           zc + 0.40f * std::cos(a)}, {0.09f, 0.10f, 0.10f},
+          Color{0.72f, 0.61f, 0.46f});
+  }
+  // Small ventilation opening near the dome's spring line.
+  r.setSurface(pbrOf(Material::Wood));
+  r.box({panelX, wallH + 0.10f, zc - 0.78f}, {0.035f, 0.12f, 0.13f},
+        Color{0.20f, 0.14f, 0.09f});
+}
+
 void drawWorld(Renderer& r, float z, float t, std::vector<Prim>& scratch, const QualityPreset& q) {
   scratch.clear();
   const int c = chunkAt(z);
@@ -128,6 +284,22 @@ void drawWorld(Renderer& r, float z, float t, std::vector<Prim>& scratch, const 
       r.tree(4.85f, tz, static_cast<float>(i));
       if (i % 2 == 0) r.tree(-4.85f, tz + 10.0f, static_cast<float>(i) + 1.0f);
     }
+
+    const Region region = regionOf(i);
+    const float z0 = static_cast<float>(i) * kChunkLen;
+    const bool architecturalDetail = (lod == 0) && q.pbrDetail;
+    if (region == Region::Carsi) {
+      for (float side : {-1.0f, 1.0f}) {
+        drawCarsiHistoricHouse(r, side, z0 + 6.0f, architecturalDetail);
+        drawCarsiHistoricHouse(r, side, z0 + 18.0f, architecturalDetail);
+      }
+    } else if (region == Region::Harran) {
+      for (float side : {-1.0f, 1.0f}) {
+        drawHarranOvalHouse(r, side, z0 + 6.0f, architecturalDetail);
+        drawHarranOvalHouse(r, side, z0 + 18.0f, architecturalDetail);
+      }
+    }
+
     if (lod != 0) continue;
     if (regionOf(i)==Region::Balikligol && i%4==0) {
       r.setSurface(pbrOf(Material::Stone));
