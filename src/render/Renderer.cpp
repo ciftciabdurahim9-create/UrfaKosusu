@@ -373,6 +373,14 @@ void main() {
   float aerialFog = 1.0 - exp(-d * 0.0028 * heightDensity);
   float f = max(distanceFog, aerialFog * 0.62);
   vec3 fogTint = mix(uFogColor, uFogColor * vec3(1.035, 1.015, 0.975), 0.18);
+  // Forward-scattered sunlight in the haze (Henyey-Greenstein phase). The haze
+  // glows toward the sun and stays neutral away from it. Analytic, not raymarched.
+  vec3 rd = normalize(vWorld - uEye);
+  float cosT = dot(rd, uLightDir);
+  const float g = 0.55;
+  float hg = (1.0 - g*g) / (4.0 * 3.14159265 * pow(1.0 + g*g - 2.0*g*cosT, 1.5));
+  float sunScatter = 1.0 - exp(-d * 0.006 * heightDensity);
+  fogTint += uSunCol * hg * 0.9 * sunScatter * uPbrDetail;
   fragColor = vec4(max(mix(lit, fogTint, f), vec3(0.0)), 1.0);
 }
 )";
