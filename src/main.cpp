@@ -52,11 +52,10 @@ void loadRunner(Runner& r) {
   std::string err;
   if (readAssetFile(kRunnerPath, bytes)) r.ok=loadGlb(bytes,r.model,err);
   if (!r.ok) {
-    r.fallback=true;
-    if (readAssetFile("models/runner_fallback.glb",bytes)) r.ok=loadGlb(bytes,r.model,err);
-  }
-  if (!r.ok) {
-    std::fprintf(stderr, "runner.glb yuklenemedi, yedek kullaniliyor: %s\n", err.c_str());
+    // The bundled fallback GLB is a low-detail block figure. Use the articulated,
+    // rounded procedural character until a proper authored GLB is supplied.
+    r.fallback = false;
+    std::fprintf(stderr, "runner.glb bulunamadi; yarı-gercekci procedural karakter etkin.\\n");
     return;
   }
   r.clipRun = findClip(r.model, "run");
@@ -423,7 +422,9 @@ void drawPlayer(Renderer& r, const GameLogic& g, float t, Runner& runner,
   const float phase = g.inWater() ? t * 6.0f : z * 0.9f;
   for (const Part& p : anim.build(phase, 0.0f)) {
     r.setSurface(pbrOf(p.mat));
-    r.obox({x + p.center.x, p.center.y + y, z + p.center.z}, p.half, p.pitch, colorOf(p.mat));
+    const Vec3 center{x + p.center.x, p.center.y + y, z + p.center.z};
+    if (p.mat == Material::Shoe) r.obox(center, p.half, p.pitch, colorOf(p.mat));
+    else r.ellipsoid(center, p.half, p.pitch, colorOf(p.mat));
   }
 }
 
