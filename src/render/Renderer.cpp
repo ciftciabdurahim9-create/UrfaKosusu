@@ -224,7 +224,7 @@ uniform vec3 uFogColor;
 uniform float uFogNear;
 uniform float uFogFar;
 uniform float uWetness;
-out vec4 fragColor;
+layout(location = 0) out vec4 fragColor;
 layout(location = 1) out vec4 fragMask;  // r: yansıma maskesi, gba: normal (SSR için)
 in vec4 vMat;
 uniform sampler2D uNormalMap;
